@@ -19,7 +19,6 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v5
-        if: env.CLOUDFLARE_API_TOKEN != ''
       - uses: actions/setup-node@v5
         if: env.CLOUDFLARE_API_TOKEN != ''
         with:
