@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../areas.dart';
 import '../config.dart';
 import '../game_client.dart';
+import 'area_picker_screen.dart';
 import 'game_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -16,12 +18,16 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _name = TextEditingController();
   String _region = 'dk';
+  List<Area> _areas = [];
   int _rounds = 5;
   int _seconds = 90; // 0 = ingen tidsgrænse
 
   @override
   void initState() {
     super.initState();
+    AreaSelection.read().then((a) {
+      if (mounted) setState(() => _areas = a);
+    });
     SharedPreferences.getInstance().then((prefs) {
       setState(() {
         _name.text = prefs.getString('name') ?? '';
@@ -39,6 +45,10 @@ class _HomeScreenState extends State<HomeScreen> {
           .showSnackBar(const SnackBar(content: Text('Skriv dit navn først.')));
       return null;
     }
+    if (_region == 'custom' && _areas.isEmpty) {
+      await _pickAreas();
+      if (_areas.isEmpty) return null;
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('name', name);
     await prefs.setString('region', _region);
@@ -47,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return GameClient(
       name: name,
       regionId: _region,
+      areaIds: _areas.map((a) => a.id).toList(),
       rounds: _rounds,
       seconds: _seconds,
     );
@@ -71,7 +82,30 @@ class _HomeScreenState extends State<HomeScreen> {
     c.createAndJoin();
   }
 
+  Future<void> _pickAreas() async {
+    final picked = await Navigator.of(context).push<List<Area>>(
+      MaterialPageRoute(builder: (_) => AreaPickerScreen(initial: _areas)),
+    );
+    if (picked == null) return;
+    await AreaSelection.write(picked);
+    setState(() {
+      _areas = picked;
+      if (picked.isNotEmpty) _region = 'custom';
+    });
+  }
+
   Future<void> _random() async {
+    if (_region == 'custom') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tilfældige modspillere findes kun i Danmark, UK, Europa og Verden. '
+            'Opret et spil med venner for at spille i dine egne områder.',
+          ),
+        ),
+      );
+      return;
+    }
     final c = await _client();
     if (c == null) return;
     _open(c);
@@ -175,6 +209,27 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => setState(() => _region = r.id),
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 60,
+                    child: _RegionTile(
+                      region: customRegion,
+                      label: _areas.isEmpty
+                          ? 'Vælg kommuner eller postnumre'
+                          : AreaSelection.summary(_areas),
+                      trailing: _areas.isEmpty
+                          ? Icons.chevron_right_rounded
+                          : Icons.edit_rounded,
+                      selected: _region == 'custom',
+                      onTap: () {
+                        if (_region == 'custom' || _areas.isEmpty) {
+                          _pickAreas();
+                        } else {
+                          setState(() => _region = 'custom');
+                        }
+                      },
+                    ),
                   ),
                   const SizedBox(height: 24),
                   _Label('RUNDER'),
@@ -289,11 +344,15 @@ class _RegionTile extends StatelessWidget {
     required this.region,
     required this.selected,
     required this.onTap,
+    this.label,
+    this.trailing,
   });
 
   final RegionInfo region;
   final bool selected;
   final VoidCallback onTap;
+  final String? label;
+  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +379,7 @@ class _RegionTile extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  region.label,
+                  label ?? region.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -330,6 +389,8 @@ class _RegionTile extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailing != null)
+                Icon(trailing, color: Colors.white60, size: 20),
             ],
           ),
         ),

@@ -87,10 +87,11 @@ function areasName(areas: AreaInfo[]): string {
   return names.length <= 2 ? names.join(" og ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
 }
 
-/** Pointskala efter områdets størrelse: hele Danmark ≈ 25 km, en kommune ≈ 2–3 km. */
+/** Pointskala efter områdets størrelse: en kommune ≈ 4–8 km, et postnummer ≈ 1–3 km.
+ *  Et gæt, der rammer skalaen ved siden af, giver ca. 1.800 point. */
 function areasScaleKm(areas: AreaInfo[]): number {
   const [x1, y1, x2, y2] = unionBbox(areas);
-  return Math.max(0.5, Math.round((distanceKm(y1, x1, y2, x2) / 15) * 10) / 10);
+  return Math.max(0.5, Math.round((distanceKm(y1, x1, y2, x2) / 6) * 10) / 10);
 }
 
 function pickInAreas(areas: LoadedArea[]): { lat: number; lng: number; radius: number; area: LoadedArea } | null {

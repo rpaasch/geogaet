@@ -59,7 +59,14 @@ class GameClient extends ChangeNotifier {
     required this.regionId,
     this.rounds = 5,
     this.seconds = 90,
+    this.areaIds = const [],
   });
+
+  /// Valgte kommuner/postnumre, når regionId er 'custom'.
+  final List<String> areaIds;
+
+  /// Områdets afgrænsning [minLng, minLat, maxLng, maxLat] ved egne områder.
+  List<double>? bbox;
 
   final String name;
   String regionId;
@@ -123,10 +130,17 @@ class GameClient extends ChangeNotifier {
         headers: {'content-type': 'application/json'},
         body: jsonEncode({
           'region': regionId,
+          if (regionId == 'custom') 'areas': areaIds,
           'rounds': rounds,
           'seconds': seconds,
         }),
       );
+      if (res.statusCode == 400) {
+        final err =
+            (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error'] as String?;
+        _fail(err ?? 'Ugyldige indstillinger.');
+        return;
+      }
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final code =
           (jsonDecode(res.body) as Map<String, dynamic>)['code'] as String;
@@ -194,6 +208,9 @@ class GameClient extends ChangeNotifier {
         quick = msg['quick'] as bool;
         rounds = msg['rounds'] as int;
         seconds = msg['seconds'] as int? ?? 90;
+        bbox = (msg['bbox'] as List?)
+            ?.map((v) => (v as num).toDouble())
+            .toList();
         players = (msg['players'] as List)
             .cast<Map<String, dynamic>>()
             .map(
@@ -290,8 +307,8 @@ class GameClient extends ChangeNotifier {
   }
 
   void _connectionLost(WebSocketChannel channel) {
-    if (channel != _channel)
-      return; // en gammel forbindelse, vi selv har lukket
+    // En gammel forbindelse, vi selv har lukket.
+    if (channel != _channel) return;
     if (phase == Phase.finished || phase == Phase.error) return;
     _fail('Forbindelsen til spillet blev afbrudt.');
   }

@@ -59,8 +59,9 @@ class _GameScreenState extends State<GameScreen> {
           canPop: false,
           onPopInvokedWithResult: (didPop, _) async {
             if (didPop) return;
-            if (await _confirmLeave() && context.mounted)
+            if (await _confirmLeave() && context.mounted) {
               Navigator.of(context).pop();
+            }
           },
           child: switch (c.phase) {
             Phase.connecting => const _Waiting(text: 'Forbinder …'),
@@ -399,6 +400,20 @@ class _GuessMapState extends State<_GuessMap> {
     Navigator.of(context).pop(result);
   }
 
+  CameraPosition _initialCamera(RegionInfo region) {
+    final b = widget.client.bbox;
+    if (b != null && b.length == 4) {
+      return CameraPosition(
+        target: LatLng((b[1] + b[3]) / 2, (b[0] + b[2]) / 2),
+        zoom: 10,
+      );
+    }
+    return CameraPosition(
+      target: LatLng(region.lat, region.lng),
+      zoom: region.zoom,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final region = regionById(widget.client.regionId);
@@ -417,10 +432,21 @@ class _GuessMapState extends State<_GuessMap> {
         fit: StackFit.expand,
         children: [
           GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: LatLng(region.lat, region.lng),
-              zoom: region.zoom,
-            ),
+            initialCameraPosition: _initialCamera(region),
+            onMapCreated: (ctrl) async {
+              final b = widget.client.bbox;
+              if (b == null || b.length != 4) return;
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+              await ctrl.animateCamera(
+                CameraUpdate.newLatLngBounds(
+                  LatLngBounds(
+                    southwest: LatLng(b[1], b[0]),
+                    northeast: LatLng(b[3], b[2]),
+                  ),
+                  40,
+                ),
+              );
+            },
             onTap: (p) => setState(() => _pin = p),
             markers: {
               if (_pin != null)

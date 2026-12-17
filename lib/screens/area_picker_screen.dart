@@ -1,0 +1,224 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../areas.dart';
+
+/// Vælg en eller flere kommuner og/eller postnumre at spille i.
+class AreaPickerScreen extends StatefulWidget {
+  const AreaPickerScreen({super.key, required this.initial});
+
+  final List<Area> initial;
+
+  @override
+  State<AreaPickerScreen> createState() => _AreaPickerScreenState();
+}
+
+enum _Filter { all, kommuner, postnumre }
+
+class _AreaPickerScreenState extends State<AreaPickerScreen> {
+  late final List<Area> _selected = [...widget.initial];
+  final _search = TextEditingController();
+  List<Area>? _all;
+  String? _error;
+  _Filter _filter = _Filter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _search.addListener(() => setState(() {}));
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final all = await AreaCatalog.load();
+      if (mounted) {
+        setState(() => _all = all);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Kunne ikke hente kommuner og postnumre.');
+      }
+    }
+  }
+
+  List<Area> get _visible {
+    final q = _search.text.trim().toLowerCase();
+    return (_all ?? []).where((a) {
+      if (_filter == _Filter.kommuner && !a.isKommune) return false;
+      if (_filter == _Filter.postnumre && a.isKommune) return false;
+      if (q.isEmpty) return true;
+      return a.name.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void _toggle(Area a) {
+    setState(() {
+      if (_selected.contains(a)) {
+        _selected.remove(a);
+      } else if (_selected.length < maxAreas) {
+        _selected.add(a);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Du kan højst vælge $maxAreas områder.'),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final visible = _visible;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Vælg område'),
+        actions: [
+          if (_selected.isNotEmpty)
+            TextButton(
+              onPressed: () => setState(_selected.clear),
+              child: const Text('Ryd'),
+            ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: TextField(
+                  controller: _search,
+                  autofocus: widget.initial.isEmpty,
+                  decoration: InputDecoration(
+                    hintText: 'Søg kommune, postnummer eller by',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: _search.clear,
+                          ),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.06),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SegmentedButton<_Filter>(
+                  segments: const [
+                    ButtonSegment(value: _Filter.all, label: Text('Alle')),
+                    ButtonSegment(
+                      value: _Filter.kommuner,
+                      label: Text('Kommuner'),
+                    ),
+                    ButtonSegment(
+                      value: _Filter.postnumre,
+                      label: Text('Postnumre'),
+                    ),
+                  ],
+                  selected: {_filter},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _filter = s.first),
+                ),
+              ),
+              if (_selected.isNotEmpty)
+                SizedBox(
+                  height: 56,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                    children: [
+                      for (final a in _selected)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InputChip(
+                            label: Text(a.name),
+                            onDeleted: () => _toggle(a),
+                            backgroundColor: accent.withValues(alpha: 0.18),
+                            side: BorderSide(color: accent),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: _all == null
+                    ? Center(
+                        child: _error == null
+                            ? const CircularProgressIndicator()
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_error!),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                    onPressed: _load,
+                                    child: const Text('Prøv igen'),
+                                  ),
+                                ],
+                              ),
+                      )
+                    : ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (context, i) {
+                          final a = visible[i];
+                          final on = _selected.contains(a);
+                          return ListTile(
+                            leading: Icon(
+                              a.isKommune
+                                  ? Icons.account_balance_rounded
+                                  : Icons.markunread_mailbox_rounded,
+                              color: on ? accent : Colors.white54,
+                            ),
+                            title: Text(a.name),
+                            trailing: Icon(
+                              on
+                                  ? Icons.check_circle_rounded
+                                  : Icons.add_circle_outline_rounded,
+                              color: on ? accent : Colors.white38,
+                            ),
+                            onTap: () => _toggle(a),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            onPressed: _selected.isEmpty
+                ? null
+                : () => Navigator.pop(context, _selected),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Text(
+              _selected.isEmpty
+                  ? 'Vælg mindst ét område'
+                  : 'Spil i ${_selected.length == 1 ? _selected.first.name : '${_selected.length} områder'}',
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

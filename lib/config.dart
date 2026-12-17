@@ -37,5 +37,9 @@ const regions = [
   RegionInfo('world', 'Verden', 20.0, 0.0, 0.8, '🌍'),
 ];
 
-RegionInfo regionById(String id) =>
-    regions.firstWhere((r) => r.id == id, orElse: () => regions.first);
+/// Egne områder: kommuner og/eller postnumre (kortet zoomer til områdets bbox).
+const customRegion = RegionInfo('custom', 'Vælg område', 56.0, 10.8, 5.8, '📍');
+
+RegionInfo regionById(String id) => id == 'custom'
+    ? customRegion
+    : regions.firstWhere((r) => r.id == id, orElse: () => regions.first);
