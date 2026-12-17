@@ -16,6 +16,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _name = TextEditingController();
   String _region = 'dk';
+  int _rounds = 5;
+  int _seconds = 90; // 0 = ingen tidsgrænse
 
   @override
   void initState() {
@@ -24,6 +26,8 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _name.text = prefs.getString('name') ?? '';
         _region = prefs.getString('region') ?? 'dk';
+        _rounds = prefs.getInt('rounds') ?? 5;
+        _seconds = prefs.getInt('seconds') ?? 90;
       });
     });
   }
@@ -38,7 +42,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('name', name);
     await prefs.setString('region', _region);
-    return GameClient(name: name, regionId: _region);
+    await prefs.setInt('rounds', _rounds);
+    await prefs.setInt('seconds', _seconds);
+    return GameClient(
+      name: name,
+      regionId: _region,
+      rounds: _rounds,
+      seconds: _seconds,
+    );
   }
 
   void _open(GameClient client) {
@@ -147,14 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 28),
-                  Text(
-                    'HVOR SKAL VI SPILLE?',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      letterSpacing: 1.6,
-                      color: Colors.white60,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  _Label('HVOR SKAL VI SPILLE?'),
                   const SizedBox(height: 12),
                   GridView.count(
                     crossAxisCount: 2,
@@ -171,6 +175,24 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: () => setState(() => _region = r.id),
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 24),
+                  _Label('RUNDER'),
+                  const SizedBox(height: 10),
+                  _Choices<int>(
+                    values: const [3, 5, 10],
+                    selected: _rounds,
+                    label: (v) => '$v',
+                    onSelected: (v) => setState(() => _rounds = v),
+                  ),
+                  const SizedBox(height: 20),
+                  _Label('TID PR. RUNDE'),
+                  const SizedBox(height: 10),
+                  _Choices<int>(
+                    values: const [0, 30, 60, 90, 120],
+                    selected: _seconds,
+                    label: (v) => v == 0 ? 'Ingen' : '$v s',
+                    onSelected: (v) => setState(() => _seconds = v),
                   ),
                   const SizedBox(height: 32),
                   _PrimaryButton(
@@ -203,6 +225,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: Icons.public_rounded,
                     label: 'Find tilfældige modspillere',
                     onPressed: _random,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Tilfældige spil kører altid 5 runder á 90 sekunder.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white54, fontSize: 13),
                   ),
                 ],
               ),
@@ -361,6 +389,83 @@ class _SecondaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
+    );
+  }
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        letterSpacing: 1.6,
+        color: Colors.white60,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+/// En række ens valgknapper (fx antal runder eller tid pr. runde).
+class _Choices<T> extends StatelessWidget {
+  const _Choices({
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onSelected,
+  });
+
+  final List<T> values;
+  final T selected;
+  final String Function(T) label;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Row(
+      children: [
+        for (var i = 0; i < values.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Material(
+              color: values[i] == selected
+                  ? accent.withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.05),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: values[i] == selected ? accent : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onSelected(values[i]),
+                child: SizedBox(
+                  height: 44,
+                  child: Center(
+                    child: Text(
+                      label(values[i]),
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: values[i] == selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

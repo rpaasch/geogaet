@@ -54,10 +54,20 @@ class Standing {
 
 /// Holder forbindelsen til serveren og hele spillets tilstand.
 class GameClient extends ChangeNotifier {
-  GameClient({required this.name, required this.regionId});
+  GameClient({
+    required this.name,
+    required this.regionId,
+    this.rounds = 5,
+    this.seconds = 90,
+  });
 
   final String name;
   String regionId;
+
+  /// Antal runder og sekunder pr. runde (0 = ingen tidsgrænse).
+  /// Sendes med, når man opretter et spil; serveren melder de gældende værdier tilbage.
+  int rounds;
+  int seconds;
 
   Phase phase = Phase.connecting;
   String? errorMessage;
@@ -72,7 +82,6 @@ class GameClient extends ChangeNotifier {
   String regionName = '';
   bool quick = false;
   bool solo = false;
-  int rounds = 5;
   List<PlayerInfo> players = [];
 
   // Runden
@@ -112,7 +121,11 @@ class GameClient extends ChangeNotifier {
       final res = await http.post(
         Uri.parse('${Config.serverUrl}/api/rooms'),
         headers: {'content-type': 'application/json'},
-        body: jsonEncode({'region': regionId}),
+        body: jsonEncode({
+          'region': regionId,
+          'rounds': rounds,
+          'seconds': seconds,
+        }),
       );
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final code =
@@ -180,6 +193,7 @@ class GameClient extends ChangeNotifier {
         regionName = msg['regionName'] as String;
         quick = msg['quick'] as bool;
         rounds = msg['rounds'] as int;
+        seconds = msg['seconds'] as int? ?? 90;
         players = (msg['players'] as List)
             .cast<Map<String, dynamic>>()
             .map(
@@ -203,7 +217,10 @@ class GameClient extends ChangeNotifier {
         roundIndex = msg['index'] as int;
         roundTotal = msg['total'] as int;
         panoId = msg['panoId'] as String;
-        deadline = DateTime.now().add(Duration(seconds: msg['seconds'] as int));
+        final secs = msg['seconds'] as int? ?? 0;
+        deadline = secs > 0
+            ? DateTime.now().add(Duration(seconds: secs))
+            : null;
         guessedCount = 0;
         hasGuessed = false;
       case 'guessed':

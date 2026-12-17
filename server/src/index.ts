@@ -98,8 +98,11 @@ const REGIONS: Record<string, Region> = {
   },
 };
 
-const ROUNDS = 5;
-const ROUND_SECONDS = 90;
+// Standard for "find tilfældige modspillere"; ved egne spil vælger værten selv.
+const DEFAULT_ROUNDS = 5;
+const DEFAULT_SECONDS = 90;
+const ROUND_CHOICES = [3, 5, 10];
+const SECONDS_CHOICES = [0, 30, 60, 90, 120]; // 0 = ingen tidsgrænse
 const RESULT_SECONDS = 10;
 const MAX_PLAYERS = 8;
 
@@ -196,11 +199,18 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-async function createRoom(env: Env, region: string, quick: boolean, expected: number): Promise<string> {
+async function createRoom(
+  env: Env,
+  region: string,
+  quick: boolean,
+  expected: number,
+  rounds = DEFAULT_ROUNDS,
+  seconds = DEFAULT_SECONDS,
+): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
-    const ok = await stub.init(code, region, quick, expected);
+    const ok = await stub.init({ code, region, quick, expected, rounds, seconds });
     if (ok) return code;
   }
   throw new Error("Kunne ikke oprette rum");
@@ -217,9 +227,15 @@ export default {
     }
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { region?: string };
+      const body = (await request.json().catch(() => ({}))) as {
+        region?: string;
+        rounds?: number;
+        seconds?: number;
+      };
       const region = body.region && REGIONS[body.region] ? body.region : "dk";
-      const code = await createRoom(env, region, false, 0);
+      const rounds = ROUND_CHOICES.includes(body.rounds ?? -1) ? body.rounds! : DEFAULT_ROUNDS;
+      const seconds = SECONDS_CHOICES.includes(body.seconds ?? -1) ? body.seconds! : DEFAULT_SECONDS;
+      const code = await createRoom(env, region, false, 0, rounds, seconds);
       return json({ code });
     }
 
@@ -351,6 +367,8 @@ interface RoomConfig {
   region: string;
   quick: boolean;
   expected: number;
+  rounds: number;
+  seconds: number; // 0 = ingen tidsgrænse
 }
 
 type Phase = "lobby" | "loading" | "round" | "result" | "final";
@@ -368,10 +386,10 @@ export class Room extends DurableObject<Env> {
   private autoStartTimer: ReturnType<typeof setTimeout> | null = null;
   private nextId = 1;
 
-  async init(code: string, region: string, quick: boolean, expected: number): Promise<boolean> {
+  async init(config: RoomConfig): Promise<boolean> {
     const existing = await this.ctx.storage.get<RoomConfig>("config");
     if (existing) return false; // koden er allerede i brug
-    this.config = { code, region, quick, expected };
+    this.config = config;
     await this.ctx.storage.put("config", this.config);
     return true;
   }
@@ -445,7 +463,8 @@ export class Room extends DurableObject<Env> {
       quick: this.config!.quick,
       hostId: this.hostId,
       phase: this.phase,
-      rounds: ROUNDS,
+      rounds: this.config!.rounds,
+      seconds: this.config!.seconds,
       players: [...this.players.values()].map((p) => ({
         id: p.id,
         name: p.name,
@@ -504,7 +523,7 @@ export class Room extends DurableObject<Env> {
     this.broadcast({ type: "loading" });
 
     const region = REGIONS[this.config!.region];
-    this.locations = await findLocations(region, this.env.MAPS_API_KEY, ROUNDS);
+    this.locations = await findLocations(region, this.env.MAPS_API_KEY, this.config!.rounds);
     if (this.locations.length === 0) {
       this.broadcast({ type: "error", message: "Kunne ikke finde Street View-steder. Prøv igen." });
       this.phase = "lobby";
@@ -522,7 +541,8 @@ export class Room extends DurableObject<Env> {
     }
     this.phase = "round";
     this.guesses.clear();
-    this.deadline = Date.now() + ROUND_SECONDS * 1000;
+    const seconds = this.config!.seconds;
+    this.deadline = seconds > 0 ? Date.now() + seconds * 1000 : 0;
     const loc = this.locations[this.roundIndex];
     this.broadcast({
       type: "round",
@@ -530,9 +550,10 @@ export class Room extends DurableObject<Env> {
       total: this.locations.length,
       panoId: loc.panoId,
       deadline: this.deadline,
-      seconds: ROUND_SECONDS,
+      seconds,
     });
-    this.timer = setTimeout(() => this.endRound(), ROUND_SECONDS * 1000 + 500);
+    // Uden tidsgrænse slutter runden, når alle har gættet.
+    if (seconds > 0) this.timer = setTimeout(() => this.endRound(), seconds * 1000 + 500);
   }
 
   private allGuessed(): boolean {

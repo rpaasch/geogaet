@@ -223,6 +223,13 @@ class _Lobby extends StatelessWidget {
             const SizedBox(height: 24),
           ],
           Text(
+            '${client.rounds} runder · '
+            '${client.seconds == 0 ? 'ingen tidsgrænse' : '${client.seconds} sek. pr. runde'}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          Text(
             'Spillere (${client.players.length})',
             style: theme.textTheme.titleMedium,
           ),
@@ -302,8 +309,10 @@ class _Round extends StatelessWidget {
                         _Chip(
                           text: '${client.guessedCount}/$connected har gættet',
                         ),
-                      const SizedBox(width: 8),
-                      _Countdown(deadline: client.deadline!),
+                      if (client.deadline != null) ...[
+                        const SizedBox(width: 8),
+                        _Countdown(deadline: client.deadline!),
+                      ],
                     ],
                   ),
                 ),
@@ -359,6 +368,10 @@ class _GuessMap extends StatefulWidget {
 class _GuessMapState extends State<_GuessMap> {
   LatLng? _pin;
 
+  /// Sat, så snart kortet er på vej til at lukke. Forhindrer at det lukkes to gange,
+  /// hvilket ellers også lukkede spilskærmen bag ved (det var nedbruddet).
+  bool _closing = false;
+
   @override
   void initState() {
     super.initState();
@@ -373,8 +386,17 @@ class _GuessMapState extends State<_GuessMap> {
 
   // Lukker kortet, hvis tiden løber ud, mens man sidder og overvejer.
   void _onChange() {
-    if (widget.client.phase != Phase.round && mounted)
-      Navigator.of(context).pop();
+    if (_closing || !mounted) return;
+    if (widget.client.phase == Phase.round) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _close(null);
+  }
+
+  void _close(LatLng? result) {
+    if (_closing) return;
+    _closing = true;
+    widget.client.removeListener(_onChange);
+    Navigator.of(context).pop(result);
   }
 
   @override
@@ -384,10 +406,11 @@ class _GuessMapState extends State<_GuessMap> {
       appBar: AppBar(
         title: const Text('Hvor er du?'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _Countdown(deadline: widget.client.deadline!),
-          ),
+          if (widget.client.deadline != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: _Countdown(deadline: widget.client.deadline!),
+            ),
         ],
       ),
       body: Stack(
@@ -414,9 +437,7 @@ class _GuessMapState extends State<_GuessMap> {
             bottom: 32,
             child: SafeArea(
               child: FilledButton(
-                onPressed: _pin == null
-                    ? null
-                    : () => Navigator.of(context).pop(_pin),
+                onPressed: _pin == null ? null : () => _close(_pin),
                 style: const ButtonStyle(
                   minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
                 ),
