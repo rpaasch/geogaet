@@ -112,117 +112,255 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-          children: [
-            Icon(
-              Icons.travel_explore,
-              size: 64,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'GeoGæt',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontWeight: FontWeight.bold,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF0B2A33), Color(0xFF0A1418)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              // Holder layoutet samlet på store skærme (iPhone Duo indvendigt, tablets).
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 40, 24, 32),
+                children: [
+                  const _Hero(),
+                  const SizedBox(height: 36),
+                  TextField(
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    inputFormatters: [LengthLimitingTextInputFormatter(20)],
+                    style: theme.textTheme.titleMedium,
+                    decoration: InputDecoration(
+                      hintText: 'Dit navn',
+                      prefixIcon: const Icon(Icons.person_rounded),
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.06),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'HVOR SKAL VI SPILLE?',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      letterSpacing: 1.6,
+                      color: Colors.white60,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 2.6,
+                    children: [
+                      for (final r in regions)
+                        _RegionTile(
+                          region: r,
+                          selected: r.id == _region,
+                          onTap: () => setState(() => _region = r.id),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  _PrimaryButton(
+                    icon: Icons.play_arrow_rounded,
+                    label: 'Spil alene',
+                    onPressed: _solo,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SecondaryButton(
+                          icon: Icons.group_add_rounded,
+                          label: 'Med venner',
+                          onPressed: _friends,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _SecondaryButton(
+                          icon: Icons.tag_rounded,
+                          label: 'Har en kode',
+                          onPressed: _join,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _SecondaryButton(
+                    icon: Icons.public_rounded,
+                    label: 'Find tilfældige modspillere',
+                    onPressed: _random,
+                  ),
+                ],
               ),
             ),
-            Text(
-              'Hvor i verden er du?',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 32),
-            TextField(
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              maxLength: 20,
-              decoration: const InputDecoration(
-                labelText: 'Dit navn',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.person),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text('Hvor skal vi spille?', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: [
-                for (final r in regions)
-                  ButtonSegment(value: r.id, label: Text(r.label)),
-              ],
-              selected: {_region},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _region = s.first),
-            ),
-            const SizedBox(height: 32),
-            _BigButton(
-              icon: Icons.person_outline,
-              label: 'Spil alene',
-              onPressed: _solo,
-            ),
-            _BigButton(
-              icon: Icons.group_add,
-              label: 'Opret spil med venner',
-              onPressed: _friends,
-            ),
-            _BigButton(
-              icon: Icons.login,
-              label: 'Deltag med kode',
-              onPressed: _join,
-              tonal: true,
-            ),
-            _BigButton(
-              icon: Icons.public,
-              label: 'Find tilfældige modspillere',
-              onPressed: _random,
-              tonal: true,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _BigButton extends StatelessWidget {
-  const _BigButton({
+class _Hero extends StatelessWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    return Column(
+      children: [
+        Container(
+          width: 96,
+          height: 96,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                accent.withValues(alpha: 0.35),
+                accent.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+          child: Icon(Icons.travel_explore_rounded, size: 56, color: accent),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'GeoGæt',
+          style: theme.textTheme.displayMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Hvor i verden er du?',
+          style: theme.textTheme.titleMedium?.copyWith(color: Colors.white70),
+        ),
+      ],
+    );
+  }
+}
+
+class _RegionTile extends StatelessWidget {
+  const _RegionTile({
+    required this.region,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final RegionInfo region;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Material(
+      color: selected
+          ? accent.withValues(alpha: 0.18)
+          : Colors.white.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? accent : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              Text(region.flag, style: const TextStyle(fontSize: 26)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  region.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.tonal = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
-  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
-    final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(56)),
-      textStyle: WidgetStatePropertyAll(
-        Theme.of(context).textTheme.titleMedium,
+    return FilledButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 28),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(60),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: tonal
-          ? FilledButton.tonalIcon(
-              onPressed: onPressed,
-              icon: Icon(icon),
-              label: Text(label),
-              style: style,
-            )
-          : FilledButton.icon(
-              onPressed: onPressed,
-              icon: Icon(icon),
-              label: Text(label),
-              style: style,
-            ),
+  }
+}
+
+class _SecondaryButton extends StatelessWidget {
+  const _SecondaryButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: 0.04),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }

@@ -19,14 +19,22 @@ class RegionInfo {
   final double lat;
   final double lng;
   final double zoom;
-  const RegionInfo(this.id, this.label, this.lat, this.lng, this.zoom);
+  final String flag;
+  const RegionInfo(
+    this.id,
+    this.label,
+    this.lat,
+    this.lng,
+    this.zoom,
+    this.flag,
+  );
 }
 
 const regions = [
-  RegionInfo('dk', 'Danmark', 56.0, 10.8, 5.8),
-  RegionInfo('uk', 'UK', 54.3, -3.0, 4.8),
-  RegionInfo('eu', 'Europa', 50.0, 12.0, 3.0),
-  RegionInfo('world', 'Verden', 20.0, 0.0, 0.8),
+  RegionInfo('dk', 'Danmark', 56.0, 10.8, 5.8, '🇩🇰'),
+  RegionInfo('uk', 'UK', 54.3, -3.0, 4.8, '🇬🇧'),
+  RegionInfo('eu', 'Europa', 50.0, 12.0, 3.0, '🇪🇺'),
+  RegionInfo('world', 'Verden', 20.0, 0.0, 0.8, '🌍'),
 ];
 
 RegionInfo regionById(String id) =>

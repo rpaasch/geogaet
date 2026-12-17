@@ -15,7 +15,7 @@ class GeoGaetApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF1E7A4C);
+    const seed = Color(0xFF2BC4A9);
     return MaterialApp(
       title: 'GeoGæt',
       debugShowCheckedModeBanner: false,
@@ -30,6 +30,7 @@ class GeoGaetApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
+      themeMode: ThemeMode.dark,
       home: const HomeScreen(),
     );
   }
