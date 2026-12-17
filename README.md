@@ -12,7 +12,7 @@ Gæt hvor i verden du står, ud fra Google Street View: alene, med venner via en
 | Secret (GitHub → Settings → Secrets → Actions) | Bruges til |
 |---|---|
 | `MAPS_API_KEY` | Google Maps-nøgle med *Maps SDK for Android*, *Maps SDK for iOS* og *Street View Static API* |
-| `APPLE_TEAM_ID` | Dit Apple Developer Team ID (10 tegn) |
+| `APPLE_TEAM_ID` *(valgfri)* | Team ID – standard er `XY6GZ256WA` |
 | `APP_STORE_CONNECT_KEY_ID` | Key ID på en App Store Connect API-nøgle (rolle: *Admin*) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID fra samme side |
 | `APP_STORE_CONNECT_API_KEY` | Hele indholdet af `.p8`-filen |
