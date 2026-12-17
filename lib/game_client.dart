@@ -7,7 +7,16 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'config.dart';
 
-enum Phase { connecting, matchmaking, lobby, loading, round, result, finished, error }
+enum Phase {
+  connecting,
+  matchmaking,
+  lobby,
+  loading,
+  round,
+  result,
+  finished,
+  error,
+}
 
 class PlayerInfo {
   final String id;
@@ -25,7 +34,15 @@ class GuessResult {
   final double? km;
   final int points;
   final int total;
-  GuessResult(this.playerId, this.name, this.lat, this.lng, this.km, this.points, this.total);
+  GuessResult(
+    this.playerId,
+    this.name,
+    this.lat,
+    this.lng,
+    this.km,
+    this.points,
+    this.total,
+  );
 }
 
 class Standing {
@@ -98,7 +115,8 @@ class GameClient extends ChangeNotifier {
         body: jsonEncode({'region': regionId}),
       );
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final code = (jsonDecode(res.body) as Map<String, dynamic>)['code'] as String;
+      final code =
+          (jsonDecode(res.body) as Map<String, dynamic>)['code'] as String;
       joinRoom(code);
     } catch (e) {
       _fail('Kunne ikke kontakte serveren. Tjek din forbindelse.');
@@ -164,14 +182,17 @@ class GameClient extends ChangeNotifier {
         rounds = msg['rounds'] as int;
         players = (msg['players'] as List)
             .cast<Map<String, dynamic>>()
-            .map((p) => PlayerInfo(
-                  p['id'] as String,
-                  p['name'] as String,
-                  p['score'] as int,
-                  p['connected'] as bool,
-                ))
+            .map(
+              (p) => PlayerInfo(
+                p['id'] as String,
+                p['name'] as String,
+                p['score'] as int,
+                p['connected'] as bool,
+              ),
+            )
             .toList();
-        if (msg['phase'] == 'lobby' && (phase == Phase.connecting || phase == Phase.loading)) {
+        if (msg['phase'] == 'lobby' &&
+            (phase == Phase.connecting || phase == Phase.loading)) {
           phase = Phase.lobby;
           if (solo && isHost) start();
         }
@@ -196,21 +217,29 @@ class GameClient extends ChangeNotifier {
         nextAt = DateTime.now().add(const Duration(seconds: 10));
         results = (msg['guesses'] as List)
             .cast<Map<String, dynamic>>()
-            .map((g) => GuessResult(
-                  g['playerId'] as String,
-                  g['name'] as String,
-                  (g['lat'] as num?)?.toDouble(),
-                  (g['lng'] as num?)?.toDouble(),
-                  (g['km'] as num?)?.toDouble(),
-                  g['points'] as int,
-                  g['total'] as int,
-                ))
+            .map(
+              (g) => GuessResult(
+                g['playerId'] as String,
+                g['name'] as String,
+                (g['lat'] as num?)?.toDouble(),
+                (g['lng'] as num?)?.toDouble(),
+                (g['km'] as num?)?.toDouble(),
+                g['points'] as int,
+                g['total'] as int,
+              ),
+            )
             .toList();
       case 'final':
         phase = Phase.finished;
         standings = (msg['standings'] as List)
             .cast<Map<String, dynamic>>()
-            .map((s) => Standing(s['playerId'] as String, s['name'] as String, s['total'] as int))
+            .map(
+              (s) => Standing(
+                s['playerId'] as String,
+                s['name'] as String,
+                s['total'] as int,
+              ),
+            )
             .toList();
         _close();
       case 'error':
@@ -237,11 +266,15 @@ class GameClient extends ChangeNotifier {
       onDone: () => _connectionLost(channel),
     );
     // Holder forbindelsen i live gennem mobilnetværk, der lukker tavse forbindelser.
-    _ping = Timer.periodic(const Duration(seconds: 25), (_) => _send({'type': 'ping'}));
+    _ping = Timer.periodic(
+      const Duration(seconds: 25),
+      (_) => _send({'type': 'ping'}),
+    );
   }
 
   void _connectionLost(WebSocketChannel channel) {
-    if (channel != _channel) return; // en gammel forbindelse, vi selv har lukket
+    if (channel != _channel)
+      return; // en gammel forbindelse, vi selv har lukket
     if (phase == Phase.finished || phase == Phase.error) return;
     _fail('Forbindelsen til spillet blev afbrudt.');
   }

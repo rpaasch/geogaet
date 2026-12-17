@@ -31,9 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<GameClient?> _client() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Skriv dit navn først.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Skriv dit navn først.')));
       return null;
     }
     final prefs = await SharedPreferences.getInstance();
@@ -43,9 +42,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _open(GameClient client) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => GameScreen(client: client)),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => GameScreen(client: client)));
   }
 
   Future<void> _solo() async {
@@ -91,7 +89,10 @@ class _HomeScreenState extends State<HomeScreen> {
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annullér')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annullér'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, codeCtrl.text),
             child: const Text('Deltag'),
@@ -115,13 +116,24 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           children: [
-            Icon(Icons.travel_explore, size: 64, color: theme.colorScheme.primary),
+            Icon(
+              Icons.travel_explore,
+              size: 64,
+              color: theme.colorScheme.primary,
+            ),
             const SizedBox(height: 8),
-            Text('GeoGæt',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold)),
-            Text('Hvor i verden er du?',
-                textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+            Text(
+              'GeoGæt',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.displaySmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              'Hvor i verden er du?',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: 32),
             TextField(
               controller: _name,
@@ -138,7 +150,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 8),
             SegmentedButton<String>(
               segments: [
-                for (final r in regions) ButtonSegment(value: r.id, label: Text(r.label)),
+                for (final r in regions)
+                  ButtonSegment(value: r.id, label: Text(r.label)),
               ],
               selected: {_region},
               showSelectedIcon: false,
@@ -191,15 +204,25 @@ class _BigButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(56)),
-      textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.titleMedium),
+      textStyle: WidgetStatePropertyAll(
+        Theme.of(context).textTheme.titleMedium,
+      ),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: tonal
           ? FilledButton.tonalIcon(
-              onPressed: onPressed, icon: Icon(icon), label: Text(label), style: style)
+              onPressed: onPressed,
+              icon: Icon(icon),
+              label: Text(label),
+              style: style,
+            )
           : FilledButton.icon(
-              onPressed: onPressed, icon: Icon(icon), label: Text(label), style: style),
+              onPressed: onPressed,
+              icon: Icon(icon),
+              label: Text(label),
+              style: style,
+            ),
     );
   }
 }

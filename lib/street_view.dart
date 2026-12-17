@@ -43,20 +43,22 @@ class StreetViewPanorama extends StatelessWidget {
         ),
         onCreatePlatformView: (params0) {
           return PlatformViewsService.initExpensiveAndroidView(
-            id: params0.id,
-            viewType: _viewType,
-            layoutDirection: TextDirection.ltr,
-            creationParams: params,
-            creationParamsCodec: const StandardMessageCodec(),
-            onFocus: () => params0.onFocusChanged(true),
-          )
+              id: params0.id,
+              viewType: _viewType,
+              layoutDirection: TextDirection.ltr,
+              creationParams: params,
+              creationParamsCodec: const StandardMessageCodec(),
+              onFocus: () => params0.onFocusChanged(true),
+            )
             ..addOnPlatformViewCreatedListener(params0.onPlatformViewCreated)
             ..create();
         },
       );
     }
 
-    return const Center(child: Text('Street View virker kun på iOS og Android.'));
+    return const Center(
+      child: Text('Street View virker kun på iOS og Android.'),
+    );
   }
 }
 
