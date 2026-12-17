@@ -11,7 +11,11 @@ Gæt hvor i verden du står, ud fra Google Street View: alene, med venner via en
 
 | Secret (GitHub → Settings → Secrets → Actions) | Bruges til |
 |---|---|
-| `MAPS_API_KEY` | Google Maps-nøgle med *Maps SDK for Android*, *Maps SDK for iOS* og *Street View Static API* |
+| `MAPS_API_KEY_IOS` | Google-nøgle kun til *Maps SDK for iOS*, låst til Bundle ID `dk.rpaasch.geogaet` |
+| `MAPS_API_KEY_ANDROID` | Google-nøgle kun til *Maps SDK for Android*, låst til pakkenavn + SHA-1 |
+| `ANDROID_KEYSTORE_BASE64` | Release-keystore (`.jks`) som base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore-adgangskode |
+| `ANDROID_KEY_ALIAS` *(valgfri)* | Standard `geogaet` |
 | `APPLE_TEAM_ID` *(valgfri)* | Team ID – standard er `XY6GZ256WA` |
 | `APP_STORE_CONNECT_KEY_ID` | Key ID på en App Store Connect API-nøgle (rolle: *Admin*) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID fra samme side |
@@ -19,7 +23,7 @@ Gæt hvor i verden du står, ud fra Google Street View: alene, med venner via en
 | `CLOUDFLARE_API_TOKEN` *(valgfri)* | Automatisk deploy af serveren, når `server/` ændres |
 | `CLOUDFLARE_ACCOUNT_ID` *(valgfri)* | Samme |
 
-Serveren skal også have nøglen som Worker-secret `MAPS_API_KEY`. Det sker automatisk, hvis Cloudflare-tokenet er sat op. Ellers skal den lægges ind under *Workers → geogaet → Settings → Variables and Secrets*.
+Serveren har sin **egen** nøgle (kun *Street View Static API*) som Worker-secret `MAPS_API_KEY`. Den kommer aldrig ind i en app. Det sker automatisk, hvis Cloudflare-tokenet er sat op. Ellers skal den lægges ind under *Workers → geogaet → Settings → Variables and Secrets*.
 
 ## Builds
 

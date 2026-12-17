@@ -33,11 +33,34 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
 
+      - name: Læg signeringsnøglen klar
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 mangler – APK'en signeres med en midlertidig debug-nøgle."
+          fi
+
       - name: Byg APK
         env:
-          # Lægges ind i AndroidManifest via manifestPlaceholders (se android/app/build.gradle.kts)
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          # Lægges ind i AndroidManifest via manifestPlaceholders (se android/app/build.gradle.kts).
+          # Egen Android-nøgle, låst til pakkenavn + certifikat. Falder tilbage til den fælles nøgle.
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_ANDROID || secrets.MAPS_API_KEY }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'geogaet' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      - name: Vis certifikatets SHA-1 (til Google-nøglens app-begrænsning)
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1|SHA-1"
+
+      - name: Slet signeringsnøglen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - run: mv build/app/outputs/flutter-apk/app-release.apk geogaet.apk
 
@@ -87,7 +110,7 @@ jobs:
         run: >
           flutter build ios --release --no-codesign
           --build-number=${{ github.run_number }}
-          --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
+          --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY_IOS || secrets.MAPS_API_KEY }}
 
       # ---------- Med Apple-nøgler: signér i skyen og send til TestFlight ----------
       - name: Læg App Store Connect-nøglen klar
@@ -101,7 +124,7 @@ jobs:
         run: >
           flutter build ios --release --config-only --no-codesign
           --build-number=${{ github.run_number }}
-          --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
+          --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY_IOS || secrets.MAPS_API_KEY }}
 
       - name: Arkivér (automatisk signering via App Store Connect)
         if: env.ASC_KEY_ID != ''

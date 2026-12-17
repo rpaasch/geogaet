@@ -30,7 +30,7 @@ jobs:
       - name: Sæt Google-nøglen som Worker-secret
         if: env.CLOUDFLARE_API_TOKEN != ''
         env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_SERVER }}
         run: echo "$MAPS_API_KEY" | npx wrangler secret put MAPS_API_KEY
       - if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "CLOUDFLARE_API_TOKEN mangler – springer deploy over."
