@@ -50,15 +50,22 @@ class StreetViewFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 class StreetViewPlatformView: NSObject, FlutterPlatformView {
+  private let container: UIView
   private let panorama: GMSPanoramaView
 
   init(frame: CGRect, panoId: String?) {
-    panorama = GMSPanoramaView(frame: frame)
+    // Panoramaet ligger i en container, der følger med, når vinduet ændrer størrelse
+    // (fx når iPhone Duo foldes ud og sammen).
+    container = UIView(frame: frame)
+    container.backgroundColor = .black
+    panorama = GMSPanoramaView(frame: container.bounds)
+    panorama.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     panorama.streetNamesHidden = true  // vejnavne ville afsløre svaret
     panorama.navigationLinksHidden = false
     panorama.orientationGestures = true
     panorama.zoomGestures = true
     panorama.navigationGestures = true
+    container.addSubview(panorama)
     super.init()
     if let panoId = panoId {
       panorama.move(toPanoramaID: panoId)
@@ -66,6 +73,6 @@ class StreetViewPlatformView: NSObject, FlutterPlatformView {
   }
 
   func view() -> UIView {
-    return panorama
+    return container
   }
 }
