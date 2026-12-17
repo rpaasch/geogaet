@@ -94,7 +94,7 @@ jobs:
       - name: Forbered Xcode-projektet
         if: env.ASC_KEY_ID != ''
         run: >
-          flutter build ios --release --config-only
+          flutter build ios --release --config-only --no-codesign
           --build-number=${{ github.run_number }}
           --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
 
