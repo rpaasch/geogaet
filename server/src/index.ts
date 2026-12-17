@@ -24,6 +24,97 @@ interface Region {
   boxes: Box[];
   radius: number; // meter – hvor langt fra det tilfældige punkt der må søges efter panorama
   scaleKm: number; // pointskala: 5000 * e^(-afstand/scaleKm)
+  areas?: LoadedArea[]; // kun for egne områder (kommuner/postnumre)
+}
+
+// ---------------------------------------------------------------- egne områder (kommuner og postnumre)
+
+// Grænserne ligger i repoet (server/data/areas) og hentes kun, når de bruges.
+const AREA_BASE = "https://raw.githubusercontent.com/rpaasch/geogaet/main/server/data/areas/";
+const MAX_AREAS = 10;
+
+interface AreaInfo {
+  id: string; // k0350 = kommune, p4060 = postnummer
+  t: "k" | "p";
+  n: string; // navn, fx "Lejre Kommune" eller "4060 Kirke Såby"
+  c: string;
+  b: [number, number, number, number]; // bbox: minLng, minLat, maxLng, maxLat
+  a: number; // areal i km²
+}
+
+interface LoadedArea extends AreaInfo {
+  polys: number[][][][]; // polygon → ring → punkt → [lng, lat]
+}
+
+async function fetchCachedJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { cf: { cacheTtl: 86400, cacheEverything: true } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return (await res.json()) as T;
+}
+
+const loadIndex = () => fetchCachedJson<AreaInfo[]>(AREA_BASE + "index.json");
+
+function insideRing(lng: number, lat: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function insideArea(lng: number, lat: number, area: LoadedArea): boolean {
+  const [x1, y1, x2, y2] = area.b;
+  if (lng < x1 || lng > x2 || lat < y1 || lat > y2) return false;
+  // Lige-ulige-regel over alle ringe: huller (indre ringe) trækkes automatisk fra.
+  let inside = false;
+  for (const poly of area.polys) for (const ring of poly) if (insideRing(lng, lat, ring)) inside = !inside;
+  return inside;
+}
+
+function unionBbox(areas: AreaInfo[]): [number, number, number, number] {
+  return [
+    Math.min(...areas.map((a) => a.b[0])),
+    Math.min(...areas.map((a) => a.b[1])),
+    Math.max(...areas.map((a) => a.b[2])),
+    Math.max(...areas.map((a) => a.b[3])),
+  ];
+}
+
+function areasName(areas: AreaInfo[]): string {
+  const names = areas.map((a) => a.n);
+  return names.length <= 2 ? names.join(" og ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+}
+
+/** Pointskala efter områdets størrelse: hele Danmark ≈ 25 km, en kommune ≈ 2–3 km. */
+function areasScaleKm(areas: AreaInfo[]): number {
+  const [x1, y1, x2, y2] = unionBbox(areas);
+  return Math.max(0.5, Math.round((distanceKm(y1, x1, y2, x2) / 15) * 10) / 10);
+}
+
+function pickInAreas(areas: LoadedArea[]): { lat: number; lng: number; radius: number; area: LoadedArea } | null {
+  const total = areas.reduce((s, a) => s + a.a, 0);
+  let r = Math.random() * total;
+  let area = areas[0];
+  for (const a of areas) {
+    r -= a.a;
+    if (r <= 0) {
+      area = a;
+      break;
+    }
+  }
+  const [x1, y1, x2, y2] = area.b;
+  for (let i = 0; i < 300; i++) {
+    const lng = x1 + Math.random() * (x2 - x1);
+    const lat = y1 + Math.random() * (y2 - y1);
+    if (insideArea(lng, lat, area)) {
+      // Søgeradius efter områdets størrelse: små bydele 150 m, store kommuner op til 2 km.
+      const radius = Math.round(Math.min(2000, Math.max(150, Math.sqrt(area.a) * 250)));
+      return { lat, lng, radius, area };
+    }
+  }
+  return null;
 }
 
 const REGIONS: Record<string, Region> = {
@@ -131,10 +222,18 @@ function pickPoint(region: Region): [number, number] {
 }
 
 async function tryLocation(region: Region, key: string): Promise<Location | null> {
-  const [lat, lng] = pickPoint(region);
+  let lat: number, lng: number, radius: number;
+  if (region.areas) {
+    const pick = pickInAreas(region.areas);
+    if (!pick) return null;
+    ({ lat, lng, radius } = pick);
+  } else {
+    [lat, lng] = pickPoint(region);
+    radius = region.radius;
+  }
   const url =
     `https://maps.googleapis.com/maps/api/streetview/metadata` +
-    `?location=${lat.toFixed(6)},${lng.toFixed(6)}&radius=${region.radius}&source=outdoor&key=${key}`;
+    `?location=${lat.toFixed(6)},${lng.toFixed(6)}&radius=${radius}&source=outdoor&key=${key}`;
   try {
     const res = await fetch(url);
     const data = (await res.json()) as {
@@ -146,16 +245,20 @@ async function tryLocation(region: Region, key: string): Promise<Location | null
     if (data.status !== "OK" || !data.pano_id || !data.location) return null;
     // Kun Googles egne billeder – brugeruploadede fotosfærer er ofte indendørs.
     if (data.copyright && !data.copyright.includes("Google")) return null;
+    // Ved egne områder skal panoramaet også ligge inden for et af dem.
+    if (region.areas && !region.areas.some((a) => insideArea(data.location!.lng, data.location!.lat, a))) {
+      return null;
+    }
     return { panoId: data.pano_id, lat: data.location.lat, lng: data.location.lng };
   } catch {
     return null;
   }
 }
 
-async function findLocations(region: Region, key: string, count: number): Promise<Location[]> {
+async function findLocations(region: Region, key: string, count: number, budget = 45): Promise<Location[]> {
   const found: Location[] = [];
-  // Højst 9 bølger á 5 opslag = 45 subrequests (under gratisplanens grænse på 50).
-  for (let wave = 0; wave < 9 && found.length < count; wave++) {
+  // Højst `budget` opslag i bølger á 5 (gratisplanen tillader 50 subrequests pr. kald).
+  for (let wave = 0; wave < Math.floor(budget / 5) && found.length < count; wave++) {
     const results = await Promise.all(Array.from({ length: 5 }, () => tryLocation(region, key)));
     for (const loc of results) {
       if (!loc || found.length >= count) continue;
@@ -199,18 +302,11 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-async function createRoom(
-  env: Env,
-  region: string,
-  quick: boolean,
-  expected: number,
-  rounds = DEFAULT_ROUNDS,
-  seconds = DEFAULT_SECONDS,
-): Promise<string> {
+async function createRoom(env: Env, cfg: Omit<RoomConfig, "code">): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
-    const ok = await stub.init({ code, region, quick, expected, rounds, seconds });
+    const ok = await stub.init({ ...cfg, code });
     if (ok) return code;
   }
   throw new Error("Kunne ikke oprette rum");
@@ -226,16 +322,61 @@ export default {
       return json({ ok: true, app: "geogaet", regions: Object.keys(REGIONS) });
     }
 
+    if (url.pathname === "/api/areas") {
+      // Liste over kommuner og postnumre til områdevælgeren i appen.
+      const index = await loadIndex();
+      return new Response(JSON.stringify(index.map(({ id, t, n }) => ({ id, t, n }))), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=86400",
+          "access-control-allow-origin": "*",
+        },
+      });
+    }
+
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       const body = (await request.json().catch(() => ({}))) as {
         region?: string;
+        areas?: unknown;
         rounds?: number;
         seconds?: number;
       };
-      const region = body.region && REGIONS[body.region] ? body.region : "dk";
       const rounds = ROUND_CHOICES.includes(body.rounds ?? -1) ? body.rounds! : DEFAULT_ROUNDS;
       const seconds = SECONDS_CHOICES.includes(body.seconds ?? -1) ? body.seconds! : DEFAULT_SECONDS;
-      const code = await createRoom(env, region, false, 0, rounds, seconds);
+
+      if (body.region === "custom") {
+        const ids = Array.isArray(body.areas)
+          ? [...new Set(body.areas.filter((x): x is string => typeof x === "string" && /^[kp]\d{3,4}$/.test(x)))]
+          : [];
+        if (ids.length === 0 || ids.length > MAX_AREAS) {
+          return json({ error: `Vælg mellem 1 og ${MAX_AREAS} områder.` }, 400);
+        }
+        const index = await loadIndex();
+        const chosen = ids.map((id) => index.find((a) => a.id === id)).filter((a): a is AreaInfo => !!a);
+        if (chosen.length !== ids.length) return json({ error: "Ukendt område." }, 400);
+        const code = await createRoom(env, {
+          region: "custom",
+          areas: ids,
+          regionName: areasName(chosen),
+          scaleKm: areasScaleKm(chosen),
+          bbox: unionBbox(chosen),
+          quick: false,
+          expected: 0,
+          rounds,
+          seconds,
+        });
+        return json({ code });
+      }
+
+      const region = body.region && REGIONS[body.region] ? body.region : "dk";
+      const code = await createRoom(env, {
+        region,
+        regionName: REGIONS[region].name,
+        quick: false,
+        expected: 0,
+        rounds,
+        seconds,
+      });
       return json({ code });
     }
 
@@ -335,7 +476,14 @@ export class Lobby extends DurableObject<Env> {
       queue.unshift(...group);
       return;
     }
-    const code = await createRoom(this.env, region, true, group.length);
+    const code = await createRoom(this.env, {
+      region,
+      regionName: REGIONS[region].name,
+      quick: true,
+      expected: group.length,
+      rounds: DEFAULT_ROUNDS,
+      seconds: DEFAULT_SECONDS,
+    });
     for (const w of group) {
       try {
         w.ws.send(JSON.stringify({ type: "matched", code }));
@@ -364,7 +512,11 @@ interface Guess {
 
 interface RoomConfig {
   code: string;
-  region: string;
+  region: string; // dk | uk | eu | world | custom
+  regionName: string;
+  areas?: string[]; // ved custom: id'er på kommuner/postnumre
+  scaleKm?: number; // ved custom: pointskala efter områdets størrelse
+  bbox?: [number, number, number, number]; // ved custom: så appens kort kan zoome dertil
   quick: boolean;
   expected: number;
   rounds: number;
@@ -379,6 +531,7 @@ export class Room extends DurableObject<Env> {
   private hostId: string | null = null;
   private phase: Phase = "lobby";
   private locations: Location[] = [];
+  private region: Region | null = null;
   private roundIndex = -1;
   private guesses = new Map<string, Guess>();
   private deadline = 0;
@@ -454,12 +607,12 @@ export class Room extends DurableObject<Env> {
   }
 
   private broadcastRoom() {
-    const region = REGIONS[this.config!.region];
     this.broadcast({
       type: "room",
       code: this.config!.code,
       region: this.config!.region,
-      regionName: region.name,
+      regionName: this.config!.regionName ?? REGIONS[this.config!.region]?.name ?? "",
+      bbox: this.config!.bbox ?? null,
       quick: this.config!.quick,
       hostId: this.hostId,
       phase: this.phase,
@@ -515,6 +668,21 @@ export class Room extends DurableObject<Env> {
     this.autoStartTimer = null;
   }
 
+  private async resolveRegion(): Promise<Region> {
+    const cfg = this.config!;
+    if (cfg.region !== "custom") return REGIONS[cfg.region];
+    const index = await loadIndex();
+    const areas = await Promise.all(
+      (cfg.areas ?? []).map(async (id) => {
+        const info = index.find((a) => a.id === id);
+        if (!info) throw new Error(`Ukendt område ${id}`);
+        const data = await fetchCachedJson<{ p: number[][][][] }>(AREA_BASE + id + ".json");
+        return { ...info, polys: data.p };
+      }),
+    );
+    return { name: cfg.regionName, boxes: [], radius: 0, scaleKm: cfg.scaleKm ?? 5, areas };
+  }
+
   private async start() {
     if (this.phase !== "lobby" || this.connectedCount() === 0) return;
     this.clearTimers();
@@ -522,8 +690,19 @@ export class Room extends DurableObject<Env> {
     this.broadcastRoom();
     this.broadcast({ type: "loading" });
 
-    const region = REGIONS[this.config!.region];
-    this.locations = await findLocations(region, this.env.MAPS_API_KEY, this.config!.rounds);
+    let region: Region;
+    let budget = 45;
+    try {
+      region = await this.resolveRegion();
+      if (region.areas) budget -= 1 + region.areas.length; // opslag af grænserne tæller også med
+    } catch {
+      this.broadcast({ type: "error", message: "Kunne ikke hente områdets grænser. Prøv igen." });
+      this.phase = "lobby";
+      this.broadcastRoom();
+      return;
+    }
+    this.region = region;
+    this.locations = await findLocations(region, this.env.MAPS_API_KEY, this.config!.rounds, budget);
     if (this.locations.length === 0) {
       this.broadcast({ type: "error", message: "Kunne ikke finde Street View-steder. Prøv igen." });
       this.phase = "lobby";
@@ -566,7 +745,7 @@ export class Room extends DurableObject<Env> {
     if (typeof lat !== "number" || typeof lng !== "number" || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
     const loc = this.locations[this.roundIndex];
     const km = distanceKm(lat, lng, loc.lat, loc.lng);
-    const pts = points(km, REGIONS[this.config!.region]);
+    const pts = points(km, this.region!);
     this.guesses.set(player.id, { lat, lng, km, points: pts });
     player.score += pts;
     this.broadcast({ type: "guessed", playerId: player.id, count: this.guesses.size });

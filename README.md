@@ -46,3 +46,9 @@ flutter run --dart-define=GAME_SERVER=http://localhost:8787
 
 Klient → server: `start`, `guess {lat,lng}`, `ping`
 Server → klient: `welcome`, `room`, `loading`, `round {panoId,…}`, `guessed`, `roundResult {truth,guesses}`, `final {standings}`, `error`
+
+## Områdedata
+
+`server/data/areas/` indeholder forenklede grænser for kommuner og postnumre (bygget med `server/scripts/build_areas.py`).
+Kilder: kommunegrænser fra DAGI og postnumre (uden havområder) fra DAWA, begge © Klimadatastyrelsen, CC BY 4.0
+– via [blackplague/geojson-danish-municipalities](https://github.com/blackplague/geojson-danish-municipalities) og [mortenscheel/postnumre-geojson-clipped](https://github.com/mortenscheel/postnumre-geojson-clipped).
