@@ -60,6 +60,7 @@ jobs:
 
   ios:
     name: iOS (TestFlight)
+    timeout-minutes: 60
     runs-on: macos-latest
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
