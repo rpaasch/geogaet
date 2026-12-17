@@ -70,6 +70,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Nyeste stabile Xcode, så appen bygges med det nyeste iOS-SDK (Apple kræver iOS 27 SDK fra april 2027).
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: xcodebuild -version
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
