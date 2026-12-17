@@ -52,6 +52,11 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
     }).toList();
   }
 
+  void _done() {
+    FocusScope.of(context).unfocus();
+    Navigator.pop(context, _selected);
+  }
+
   void _toggle(Area a) {
     setState(() {
       if (_selected.contains(a)) {
@@ -83,6 +88,13 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
               onPressed: () => setState(_selected.clear),
               child: const Text('Ryd'),
             ),
+          TextButton(
+            onPressed: _selected.isEmpty ? null : _done,
+            child: const Text(
+              'Færdig',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+          ),
         ],
       ),
       body: Center(
@@ -95,6 +107,7 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                 child: TextField(
                   controller: _search,
                   autofocus: widget.initial.isEmpty,
+                  textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     hintText: 'Søg kommune, postnummer eller by',
                     prefixIcon: const Icon(Icons.search_rounded),
@@ -171,6 +184,8 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                               ),
                       )
                     : ListView.builder(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: visible.length,
                         itemBuilder: (context, i) {
                           final a = visible[i];
@@ -202,9 +217,7 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: FilledButton(
-            onPressed: _selected.isEmpty
-                ? null
-                : () => Navigator.pop(context, _selected),
+            onPressed: _selected.isEmpty ? null : _done,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(56),
               shape: RoundedRectangleBorder(
@@ -214,7 +227,9 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
             child: Text(
               _selected.isEmpty
                   ? 'Vælg mindst ét område'
-                  : 'Spil i ${_selected.length == 1 ? _selected.first.name : '${_selected.length} områder'}',
+                  : _selected.length == 1
+                  ? 'Brug ${_selected.first.name}'
+                  : 'Brug ${_selected.length} områder',
             ),
           ),
         ),

@@ -59,9 +59,9 @@ void main() {
     await tester.tap(find.text('Lejre Kommune'));
     await tester.tap(find.text('4320 Lejre'));
     await tester.pumpAndSettle();
-    expect(find.text('Spil i 2 områder'), findsOneWidget);
+    expect(find.text('Brug 2 områder'), findsOneWidget);
 
-    await tester.tap(find.text('Spil i 2 områder'));
+    await tester.tap(find.text('Færdig'));
     await tester.pumpAndSettle();
     expect(out.single!.map((a) => a.id), ['k0350', 'p4320']);
   });
@@ -87,6 +87,6 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Du kan højst vælge 10 områder.'), findsOneWidget);
-    expect(find.text('Spil i 10 områder'), findsOneWidget);
+    expect(find.text('Brug 10 områder'), findsOneWidget);
   });
 }
