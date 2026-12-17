@@ -1,0 +1,33 @@
+/// Byggekonfiguration. Værdierne sættes med --dart-define i GitHub Actions.
+class Config {
+  /// Adressen på GeoGæt-serveren (Cloudflare Worker), fx https://geogaet.xxx.workers.dev
+  static const serverUrl = String.fromEnvironment(
+    'GAME_SERVER',
+    defaultValue: 'https://geogaet.78fvr47qyz.workers.dev',
+  );
+
+  /// Google Maps-nøglen. Bruges kun på iOS, hvor den gives til SDK'et ved opstart.
+  /// (Android får nøglen via AndroidManifest i byggetrinnet.)
+  static const mapsApiKey = String.fromEnvironment('MAPS_API_KEY');
+
+  static String get wsUrl => serverUrl.replaceFirst(RegExp(r'^http'), 'ws');
+}
+
+class RegionInfo {
+  final String id;
+  final String label;
+  final double lat;
+  final double lng;
+  final double zoom;
+  const RegionInfo(this.id, this.label, this.lat, this.lng, this.zoom);
+}
+
+const regions = [
+  RegionInfo('dk', 'Danmark', 56.0, 10.8, 5.8),
+  RegionInfo('uk', 'UK', 54.3, -3.0, 4.8),
+  RegionInfo('eu', 'Europa', 50.0, 12.0, 3.0),
+  RegionInfo('world', 'Verden', 20.0, 0.0, 0.8),
+];
+
+RegionInfo regionById(String id) =>
+    regions.firstWhere((r) => r.id == id, orElse: () => regions.first);

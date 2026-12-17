@@ -1,0 +1,598 @@
+// GeoGæt-server: Cloudflare Worker + Durable Objects.
+//
+//  POST /api/rooms            {region}          -> {code}      (spil med venner / alene)
+//  GET  /ws/room/:code?name=                    -> WebSocket   (deltag i et rum)
+//  GET  /ws/quick?name=&region=                 -> WebSocket   (find tilfældige modspillere)
+//
+// Serveren vælger stederne via Street View Metadata (gratis) og regner point ud,
+// så alle spillere i et rum ser de samme panoramaer, og facit først sendes efter gæt.
+
+import { DurableObject } from "cloudflare:workers";
+
+export interface Env {
+  ROOM: DurableObjectNamespace<Room>;
+  LOBBY: DurableObjectNamespace<Lobby>;
+  MAPS_API_KEY: string;
+}
+
+// ---------------------------------------------------------------- regioner
+
+type Box = [latMin: number, latMax: number, lngMin: number, lngMax: number, weight: number];
+
+interface Region {
+  name: string;
+  boxes: Box[];
+  radius: number; // meter – hvor langt fra det tilfældige punkt der må søges efter panorama
+  scaleKm: number; // pointskala: 5000 * e^(-afstand/scaleKm)
+}
+
+const REGIONS: Record<string, Region> = {
+  dk: {
+    name: "Danmark",
+    boxes: [
+      [54.8, 57.6, 8.2, 10.6, 3], // Jylland og Fyn
+      [54.6, 56.1, 10.9, 12.6, 2], // Sjælland, Lolland, Falster, Møn
+      [55.0, 55.3, 14.7, 15.15, 0.3], // Bornholm
+    ],
+    radius: 5000,
+    scaleKm: 25,
+  },
+  uk: {
+    name: "Storbritannien",
+    boxes: [
+      [50.2, 52.9, -5.6, 1.7, 4], // Sydengland og Wales
+      [52.9, 55.0, -4.5, 0.3, 3], // Nordengland
+      [55.0, 58.5, -6.0, -1.8, 2], // Skotland
+      [54.0, 55.2, -8.1, -5.5, 0.6], // Nordirland
+    ],
+    radius: 8000,
+    scaleKm: 80,
+  },
+  eu: {
+    name: "Europa",
+    boxes: [
+      [54.6, 57.6, 8.2, 12.6, 1], // Danmark
+      [55.4, 63.0, 11.5, 18.5, 2], // Sverige
+      [58.0, 63.5, 5.5, 11.5, 1.5], // Norge
+      [60.0, 64.5, 21.5, 29.5, 1.5], // Finland
+      [47.5, 54.8, 6.0, 14.8, 3], // Tyskland
+      [51.3, 53.4, 4.0, 6.9, 1], // Holland
+      [43.5, 50.8, -1.5, 7.5, 3], // Frankrig
+      [37.5, 43.5, -8.8, -0.5, 2.5], // Spanien og Portugal
+      [38.5, 46.5, 7.5, 16.0, 2.5], // Italien
+      [50.2, 54.5, 14.5, 23.5, 2], // Polen
+      [46.5, 51.0, 12.5, 22.0, 2], // Tjekkiet, Østrig, Ungarn, Slovakiet
+      [50.2, 55.0, -5.6, 1.7, 2], // England og Wales
+      [51.5, 54.3, -10.0, -6.0, 1], // Irland
+      [37.0, 41.5, 20.5, 24.5, 1], // Grækenland
+      [44.0, 48.0, 22.0, 28.0, 1], // Rumænien
+      [54.0, 59.5, 21.0, 28.0, 1], // Baltikum
+    ],
+    radius: 20000,
+    scaleKm: 300,
+  },
+  world: {
+    name: "Hele verden",
+    boxes: [
+      [36.0, 60.0, -9.0, 28.0, 8], // Europa
+      [30.0, 48.0, -122.0, -75.0, 7], // USA
+      [43.0, 52.0, -123.0, -65.0, 2], // Canada (syd)
+      [16.0, 30.0, -110.0, -88.0, 2], // Mexico
+      [-33.0, -5.0, -55.0, -35.0, 3], // Brasilien
+      [-40.0, -23.0, -72.0, -58.0, 2], // Argentina og Chile
+      [-6.0, 10.0, -80.0, -70.0, 1], // Colombia og Ecuador
+      [31.0, 43.0, 130.0, 142.0, 2.5], // Japan
+      [34.5, 38.0, 126.5, 129.5, 1], // Sydkorea
+      [-38.0, -27.0, 115.0, 153.0, 3], // Australien (syd)
+      [-46.0, -35.0, 168.0, 178.0, 1], // New Zealand
+      [-34.5, -23.0, 18.0, 32.0, 2], // Sydafrika
+      [6.0, 20.0, 98.0, 105.0, 1.5], // Thailand
+      [-8.5, -6.0, 105.0, 115.0, 1], // Java
+      [8.0, 30.0, 72.0, 88.0, 2], // Indien
+      [36.0, 42.0, 26.0, 44.0, 1.5], // Tyrkiet
+      [-1.5, 5.0, 33.0, 38.0, 0.7], // Kenya og Uganda
+      [5.0, 11.0, -3.0, 2.0, 0.5], // Ghana
+    ],
+    radius: 50000,
+    scaleKm: 1500,
+  },
+};
+
+const ROUNDS = 5;
+const ROUND_SECONDS = 90;
+const RESULT_SECONDS = 10;
+const MAX_PLAYERS = 8;
+
+// ---------------------------------------------------------------- hjælpere
+
+interface Location {
+  panoId: string;
+  lat: number;
+  lng: number;
+}
+
+function pickPoint(region: Region): [number, number] {
+  const total = region.boxes.reduce((s, b) => s + b[4], 0);
+  let r = Math.random() * total;
+  let box = region.boxes[0];
+  for (const b of region.boxes) {
+    r -= b[4];
+    if (r <= 0) {
+      box = b;
+      break;
+    }
+  }
+  const lat = box[0] + Math.random() * (box[1] - box[0]);
+  const lng = box[2] + Math.random() * (box[3] - box[2]);
+  return [lat, lng];
+}
+
+async function tryLocation(region: Region, key: string): Promise<Location | null> {
+  const [lat, lng] = pickPoint(region);
+  const url =
+    `https://maps.googleapis.com/maps/api/streetview/metadata` +
+    `?location=${lat.toFixed(6)},${lng.toFixed(6)}&radius=${region.radius}&source=outdoor&key=${key}`;
+  try {
+    const res = await fetch(url);
+    const data = (await res.json()) as {
+      status: string;
+      pano_id?: string;
+      location?: { lat: number; lng: number };
+      copyright?: string;
+    };
+    if (data.status !== "OK" || !data.pano_id || !data.location) return null;
+    // Kun Googles egne billeder – brugeruploadede fotosfærer er ofte indendørs.
+    if (data.copyright && !data.copyright.includes("Google")) return null;
+    return { panoId: data.pano_id, lat: data.location.lat, lng: data.location.lng };
+  } catch {
+    return null;
+  }
+}
+
+async function findLocations(region: Region, key: string, count: number): Promise<Location[]> {
+  const found: Location[] = [];
+  // Højst 9 bølger á 5 opslag = 45 subrequests (under gratisplanens grænse på 50).
+  for (let wave = 0; wave < 9 && found.length < count; wave++) {
+    const results = await Promise.all(Array.from({ length: 5 }, () => tryLocation(region, key)));
+    for (const loc of results) {
+      if (!loc || found.length >= count) continue;
+      const tooClose = found.some((f) => distanceKm(f.lat, f.lng, loc.lat, loc.lng) < region.scaleKm / 5);
+      if (!tooClose) found.push(loc);
+    }
+  }
+  return found;
+}
+
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function points(km: number, region: Region): number {
+  if (km < 0.05) return 5000;
+  return Math.round(5000 * Math.exp(-km / region.scaleKm));
+}
+
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function newCode(): string {
+  let s = "";
+  for (let i = 0; i < 5; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return s;
+}
+
+function cleanName(raw: string | null): string {
+  const n = (raw ?? "").trim().slice(0, 20);
+  return n || "Anonym";
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
+  });
+}
+
+async function createRoom(env: Env, region: string, quick: boolean, expected: number): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const code = newCode();
+    const stub = env.ROOM.get(env.ROOM.idFromName(code));
+    const ok = await stub.init(code, region, quick, expected);
+    if (ok) return code;
+  }
+  throw new Error("Kunne ikke oprette rum");
+}
+
+// ---------------------------------------------------------------- Worker
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/" || url.pathname === "/health") {
+      return json({ ok: true, app: "geogaet", regions: Object.keys(REGIONS) });
+    }
+
+    if (url.pathname === "/api/rooms" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { region?: string };
+      const region = body.region && REGIONS[body.region] ? body.region : "dk";
+      const code = await createRoom(env, region, false, 0);
+      return json({ code });
+    }
+
+    const roomMatch = url.pathname.match(/^\/ws\/room\/([A-Za-z0-9]{4,8})$/);
+    if (roomMatch) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+      const code = roomMatch[1].toUpperCase();
+      return env.ROOM.get(env.ROOM.idFromName(code)).fetch(request);
+    }
+
+    if (url.pathname === "/ws/quick") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+      return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(request);
+    }
+
+    return json({ error: "Ikke fundet" }, 404);
+  },
+} satisfies ExportedHandler<Env>;
+
+// ---------------------------------------------------------------- Lobby (matchmaking)
+
+interface Waiting {
+  ws: WebSocket;
+  name: string;
+}
+
+export class Lobby extends DurableObject<Env> {
+  private queues = new Map<string, Waiting[]>();
+  private timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const region = REGIONS[url.searchParams.get("region") ?? ""] ? url.searchParams.get("region")! : "dk";
+    const name = cleanName(url.searchParams.get("name"));
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    const entry: Waiting = { ws: server, name };
+    const queue = this.queues.get(region) ?? [];
+    queue.push(entry);
+    this.queues.set(region, queue);
+
+    server.addEventListener("close", () => this.remove(region, entry));
+    server.addEventListener("error", () => this.remove(region, entry));
+
+    this.broadcastQueue(region);
+    this.maybeMatch(region);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private remove(region: string, entry: Waiting) {
+    const queue = (this.queues.get(region) ?? []).filter((w) => w !== entry);
+    this.queues.set(region, queue);
+    if (queue.length < 2) {
+      const t = this.timers.get(region);
+      if (t) clearTimeout(t);
+      this.timers.delete(region);
+    }
+    this.broadcastQueue(region);
+  }
+
+  private broadcastQueue(region: string) {
+    const queue = this.queues.get(region) ?? [];
+    for (const w of queue) {
+      try {
+        w.ws.send(JSON.stringify({ type: "queue", waiting: queue.length, region: REGIONS[region].name }));
+      } catch {}
+    }
+  }
+
+  private maybeMatch(region: string) {
+    const queue = this.queues.get(region) ?? [];
+    if (queue.length >= MAX_PLAYERS) {
+      void this.match(region);
+      return;
+    }
+    // Når to venter, gives andre 5 sekunder til at nå med i samme spil.
+    if (queue.length >= 2 && !this.timers.has(region)) {
+      this.timers.set(
+        region,
+        setTimeout(() => {
+          this.timers.delete(region);
+          void this.match(region);
+        }, 5000),
+      );
+    }
+  }
+
+  private async match(region: string) {
+    const queue = this.queues.get(region) ?? [];
+    const group = queue.splice(0, MAX_PLAYERS);
+    this.queues.set(region, queue);
+    if (group.length < 2) {
+      queue.unshift(...group);
+      return;
+    }
+    const code = await createRoom(this.env, region, true, group.length);
+    for (const w of group) {
+      try {
+        w.ws.send(JSON.stringify({ type: "matched", code }));
+        w.ws.close(1000, "matched");
+      } catch {}
+    }
+    if (queue.length >= 2) this.maybeMatch(region);
+  }
+}
+
+// ---------------------------------------------------------------- Room (et spil)
+
+interface Player {
+  id: string;
+  name: string;
+  score: number;
+  ws: WebSocket | null;
+}
+
+interface Guess {
+  lat: number;
+  lng: number;
+  km: number;
+  points: number;
+}
+
+interface RoomConfig {
+  code: string;
+  region: string;
+  quick: boolean;
+  expected: number;
+}
+
+type Phase = "lobby" | "loading" | "round" | "result" | "final";
+
+export class Room extends DurableObject<Env> {
+  private config: RoomConfig | null = null;
+  private players = new Map<string, Player>();
+  private hostId: string | null = null;
+  private phase: Phase = "lobby";
+  private locations: Location[] = [];
+  private roundIndex = -1;
+  private guesses = new Map<string, Guess>();
+  private deadline = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private autoStartTimer: ReturnType<typeof setTimeout> | null = null;
+  private nextId = 1;
+
+  async init(code: string, region: string, quick: boolean, expected: number): Promise<boolean> {
+    const existing = await this.ctx.storage.get<RoomConfig>("config");
+    if (existing) return false; // koden er allerede i brug
+    this.config = { code, region, quick, expected };
+    await this.ctx.storage.put("config", this.config);
+    return true;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (!this.config) this.config = (await this.ctx.storage.get<RoomConfig>("config")) ?? null;
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    const fail = (message: string) => {
+      server.send(JSON.stringify({ type: "error", message }));
+      server.close(1000, "error");
+      return new Response(null, { status: 101, webSocket: client });
+    };
+
+    if (!this.config) return fail("Ukendt spilkode.");
+    if (this.phase !== "lobby") return fail("Spillet er allerede i gang.");
+    if (this.connectedCount() >= MAX_PLAYERS) return fail("Spillet er fuldt.");
+
+    const name = cleanName(new URL(request.url).searchParams.get("name"));
+    const player: Player = { id: String(this.nextId++), name, score: 0, ws: server };
+    this.players.set(player.id, player);
+    if (!this.hostId || !this.players.get(this.hostId)?.ws) this.hostId = player.id;
+
+    server.addEventListener("message", (event) => this.onMessage(player, event.data));
+    const onGone = () => this.onLeave(player);
+    server.addEventListener("close", onGone);
+    server.addEventListener("error", onGone);
+
+    server.send(JSON.stringify({ type: "welcome", playerId: player.id }));
+    this.broadcastRoom();
+
+    if (this.config.quick) {
+      if (this.connectedCount() >= this.config.expected) {
+        void this.start();
+      } else if (!this.autoStartTimer) {
+        // Hvis en modspiller falder fra under matchmaking, starter vi alligevel.
+        this.autoStartTimer = setTimeout(() => void this.start(), 10000);
+      }
+    }
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private connectedCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (p.ws) n++;
+    return n;
+  }
+
+  private send(p: Player, msg: unknown) {
+    if (!p.ws) return;
+    try {
+      p.ws.send(JSON.stringify(msg));
+    } catch {}
+  }
+
+  private broadcast(msg: unknown) {
+    for (const p of this.players.values()) this.send(p, msg);
+  }
+
+  private broadcastRoom() {
+    const region = REGIONS[this.config!.region];
+    this.broadcast({
+      type: "room",
+      code: this.config!.code,
+      region: this.config!.region,
+      regionName: region.name,
+      quick: this.config!.quick,
+      hostId: this.hostId,
+      phase: this.phase,
+      rounds: ROUNDS,
+      players: [...this.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        connected: !!p.ws,
+      })),
+    });
+  }
+
+  private onMessage(player: Player, data: unknown) {
+    let msg: { type?: string; lat?: number; lng?: number };
+    try {
+      msg = JSON.parse(typeof data === "string" ? data : "");
+    } catch {
+      return;
+    }
+    if (msg.type === "start" && player.id === this.hostId && this.phase === "lobby") {
+      void this.start();
+    } else if (msg.type === "guess") {
+      this.onGuess(player, msg.lat, msg.lng);
+    } else if (msg.type === "ping") {
+      this.send(player, { type: "pong" });
+    }
+  }
+
+  private onLeave(player: Player) {
+    if (!player.ws) return;
+    player.ws = null;
+    if (this.phase === "lobby") {
+      this.players.delete(player.id);
+      if (this.hostId === player.id) {
+        const next = [...this.players.values()].find((p) => p.ws);
+        this.hostId = next?.id ?? null;
+      }
+    }
+    if (this.connectedCount() === 0) {
+      this.clearTimers();
+      return;
+    }
+    this.broadcastRoom();
+    if (this.phase === "round" && this.allGuessed()) this.endRound();
+  }
+
+  private clearTimers() {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.autoStartTimer) clearTimeout(this.autoStartTimer);
+    this.timer = null;
+    this.autoStartTimer = null;
+  }
+
+  private async start() {
+    if (this.phase !== "lobby" || this.connectedCount() === 0) return;
+    this.clearTimers();
+    this.phase = "loading";
+    this.broadcastRoom();
+    this.broadcast({ type: "loading" });
+
+    const region = REGIONS[this.config!.region];
+    this.locations = await findLocations(region, this.env.MAPS_API_KEY, ROUNDS);
+    if (this.locations.length === 0) {
+      this.broadcast({ type: "error", message: "Kunne ikke finde Street View-steder. Prøv igen." });
+      this.phase = "lobby";
+      this.broadcastRoom();
+      return;
+    }
+    this.nextRound();
+  }
+
+  private nextRound() {
+    this.roundIndex++;
+    if (this.roundIndex >= this.locations.length) {
+      this.finish();
+      return;
+    }
+    this.phase = "round";
+    this.guesses.clear();
+    this.deadline = Date.now() + ROUND_SECONDS * 1000;
+    const loc = this.locations[this.roundIndex];
+    this.broadcast({
+      type: "round",
+      index: this.roundIndex,
+      total: this.locations.length,
+      panoId: loc.panoId,
+      deadline: this.deadline,
+      seconds: ROUND_SECONDS,
+    });
+    this.timer = setTimeout(() => this.endRound(), ROUND_SECONDS * 1000 + 500);
+  }
+
+  private allGuessed(): boolean {
+    for (const p of this.players.values()) if (p.ws && !this.guesses.has(p.id)) return false;
+    return true;
+  }
+
+  private onGuess(player: Player, lat: unknown, lng: unknown) {
+    if (this.phase !== "round" || this.guesses.has(player.id)) return;
+    if (typeof lat !== "number" || typeof lng !== "number" || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+    const loc = this.locations[this.roundIndex];
+    const km = distanceKm(lat, lng, loc.lat, loc.lng);
+    const pts = points(km, REGIONS[this.config!.region]);
+    this.guesses.set(player.id, { lat, lng, km, points: pts });
+    player.score += pts;
+    this.broadcast({ type: "guessed", playerId: player.id, count: this.guesses.size });
+    if (this.allGuessed()) this.endRound();
+  }
+
+  private endRound() {
+    if (this.phase !== "round") return;
+    if (this.timer) clearTimeout(this.timer);
+    this.phase = "result";
+    const loc = this.locations[this.roundIndex];
+    const isLast = this.roundIndex >= this.locations.length - 1;
+    this.broadcast({
+      type: "roundResult",
+      index: this.roundIndex,
+      total: this.locations.length,
+      truth: { lat: loc.lat, lng: loc.lng },
+      next: Date.now() + RESULT_SECONDS * 1000,
+      isLast,
+      guesses: [...this.players.values()]
+        .map((p) => {
+          const g = this.guesses.get(p.id);
+          return {
+            playerId: p.id,
+            name: p.name,
+            lat: g?.lat ?? null,
+            lng: g?.lng ?? null,
+            km: g ? Math.round(g.km * 10) / 10 : null,
+            points: g?.points ?? 0,
+            total: p.score,
+          };
+        })
+        .sort((a, b) => b.points - a.points),
+    });
+    this.timer = setTimeout(() => this.nextRound(), RESULT_SECONDS * 1000);
+  }
+
+  private finish() {
+    this.phase = "final";
+    this.clearTimers();
+    this.broadcast({
+      type: "final",
+      standings: [...this.players.values()]
+        .map((p) => ({ playerId: p.id, name: p.name, total: p.score }))
+        .sort((a, b) => b.total - a.total),
+    });
+    // Rummet ryddes, så koden kan genbruges senere.
+    void this.ctx.storage.deleteAll();
+  }
+}
