@@ -12,6 +12,10 @@ Gæt hvor i verden du står, ud fra Google Street View: alene, med venner via en
 | Secret (GitHub → Settings → Secrets → Actions) | Bruges til |
 |---|---|
 | `MAPS_API_KEY` | Google Maps-nøgle med *Maps SDK for Android*, *Maps SDK for iOS* og *Street View Static API* |
+| `APPLE_TEAM_ID` | Dit Apple Developer Team ID (10 tegn) |
+| `APP_STORE_CONNECT_KEY_ID` | Key ID på en App Store Connect API-nøgle (rolle: *Admin*) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID fra samme side |
+| `APP_STORE_CONNECT_API_KEY` | Hele indholdet af `.p8`-filen |
 | `CLOUDFLARE_API_TOKEN` *(valgfri)* | Automatisk deploy af serveren, når `server/` ændres |
 | `CLOUDFLARE_ACCOUNT_ID` *(valgfri)* | Samme |
 
@@ -22,7 +26,7 @@ Serveren skal også have nøglen som Worker-secret `MAPS_API_KEY`. Det sker auto
 GitHub Actions bygger ved hvert push til `main`:
 
 - **Android:** `geogaet.apk` lægges på udgivelsen [*nyeste*](../../releases/tag/nyeste)
-- **iOS:** en usigneret `.ipa` som artefakt. Den skal signeres, før den kan installeres. TestFlight er næste skridt.
+- **iOS:** arkiveres, signeres automatisk i skyen via App Store Connect-nøglen og uploades til **TestFlight**. Uden Apple-nøglerne laves kun et usigneret kontrol-build.
 
 ## Lokalt
 
