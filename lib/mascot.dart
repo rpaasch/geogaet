@@ -6,7 +6,13 @@ import 'theme.dart';
 
 /// Plonk – Plonkaroos maskot. En buttet lille kænguru, der holder en kortnål.
 class Mascot extends StatelessWidget {
-  const Mascot({super.key, this.size = 120, this.squash = 0, this.look = 0});
+  const Mascot({
+    super.key,
+    this.size = 120,
+    this.squash = 0,
+    this.look = 0,
+    this.sad = 0,
+  });
 
   /// Højden i punkter (bredden er 5/6 af højden).
   final double size;
@@ -17,6 +23,9 @@ class Mascot extends StatelessWidget {
   /// Flytter lysrefleksen i øjnene en smule (-1..1), så de glimter.
   final double look;
 
+  /// 0 = glad, 1 = skuffet: hængende ører, halvlukkede øjne, sur mund og en svedperle.
+  final double sad;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -24,7 +33,7 @@ class Mascot extends StatelessWidget {
       image: true,
       child: CustomPaint(
         size: Size(size * 100 / 120, size),
-        painter: _MascotPainter(squash: squash, look: look),
+        painter: _MascotPainter(squash: squash, look: look, sad: sad),
       ),
     );
   }
@@ -84,10 +93,11 @@ class _BouncingMascotState extends State<BouncingMascot>
 }
 
 class _MascotPainter extends CustomPainter {
-  _MascotPainter({required this.squash, required this.look});
+  _MascotPainter({required this.squash, required this.look, this.sad = 0});
 
   final double squash;
   final double look;
+  final double sad;
 
   static const _ink = Color(0xFF1C2B3A);
   static const _fur = Color(0xFFE59A55);
@@ -199,8 +209,9 @@ class _MascotPainter extends CustomPainter {
       canvas.restore();
     }
 
-    ear(37, -0.3);
-    ear(63, 0.3);
+    // Ørerne hænger ud til siden, når Plonk er skuffet.
+    ear(37, -0.3 - sad * 0.95);
+    ear(63, 0.3 + sad * 0.95);
   }
 
   void _head(Canvas canvas) {
@@ -221,9 +232,10 @@ class _MascotPainter extends CustomPainter {
       Rect.fromCenter(center: const Offset(50, 54), width: 6, height: 4),
       _fill(_ink),
     );
+    // Smilet vender om, når Plonk er skuffet.
     final smile = Path()
-      ..moveTo(45.5, 59)
-      ..quadraticBezierTo(50, 64, 54.5, 59);
+      ..moveTo(45.5, 59 + sad * 2.5)
+      ..quadraticBezierTo(50, 64 - sad * 8, 54.5, 59 + sad * 2.5);
     canvas.drawPath(smile, _line(2));
 
     // Store, blanke øjne.
@@ -244,6 +256,44 @@ class _MascotPainter extends CustomPainter {
         0.9,
         _fill(Colors.white),
       );
+    }
+
+    // Tunge øjenlåg og svedperle ved skuffelse.
+    if (sad > 0) {
+      for (final x in [39.0, 61.0]) {
+        final lid = Rect.fromCenter(
+          center: Offset(x, 46),
+          width: 11,
+          height: 13,
+        );
+        // Øjenlåget hælder ned mod ydersiden – trist, ikke sur.
+        final outer = x < 50 ? lid.left : lid.right;
+        final inner = x < 50 ? lid.right : lid.left;
+        final yIn = lid.top + lid.height * 0.22 * sad;
+        final yOut = lid.top + lid.height * 0.5 * sad;
+        final cover = Path()
+          ..moveTo(outer, lid.top - 1)
+          ..lineTo(inner, lid.top - 1)
+          ..lineTo(inner, yIn)
+          ..lineTo(outer, yOut)
+          ..close();
+        canvas.save();
+        canvas.clipPath(cover);
+        canvas.drawOval(lid, _fill(_fur));
+        canvas.restore();
+        canvas.drawLine(
+          Offset(inner + (x < 50 ? -1 : 1), yIn),
+          Offset(outer + (x < 50 ? 1 : -1), yOut),
+          _line(1.8),
+        );
+      }
+      final drop = Path()
+        ..moveTo(75, 30)
+        ..quadraticBezierTo(79, 37, 75, 39)
+        ..quadraticBezierTo(71, 37, 75, 30)
+        ..close();
+      canvas.drawPath(drop, _fill(Kort.water.withValues(alpha: sad)));
+      canvas.drawPath(drop, _line(1.4)..color = _ink.withValues(alpha: sad));
     }
 
     for (final x in [31.0, 69.0]) {
@@ -283,5 +333,169 @@ class _MascotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MascotPainter old) =>
-      old.squash != squash || old.look != look;
+      old.squash != squash || old.look != look || old.sad != sad;
+}
+
+/// Plonk reagerer på et resultat: hopper af glæde eller rokker skuffet fra side til side.
+/// Begge dele popper ind, når skærmen vises.
+class ReactingMascot extends StatefulWidget {
+  const ReactingMascot({super.key, required this.happy, this.size = 90});
+  final bool happy;
+  final double size;
+
+  @override
+  State<ReactingMascot> createState() => _ReactingMascotState();
+}
+
+class _ReactingMascotState extends State<ReactingMascot>
+    with TickerProviderStateMixin {
+  late final AnimationController _enter = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  )..forward();
+  late final AnimationController _loop = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: widget.happy ? 900 : 2200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    _loop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (reduce) {
+      return Mascot(size: widget.size, sad: widget.happy ? 0 : 1);
+    }
+    return AnimatedBuilder(
+      animation: Listenable.merge([_enter, _loop]),
+      builder: (context, _) {
+        final pop = Curves.elasticOut.transform(_enter.value);
+        final t = _loop.value;
+        Widget m;
+        if (widget.happy) {
+          final air = t < 0.75 ? math.sin(t / 0.75 * math.pi) : 0.0;
+          final squash = t >= 0.75
+              ? math.sin((t - 0.75) / 0.25 * math.pi)
+              : 0.0;
+          m = Transform.translate(
+            offset: Offset(0, -air * widget.size * 0.3),
+            child: Mascot(
+              size: widget.size,
+              squash: squash,
+              look: math.sin(t * 2 * math.pi),
+            ),
+          );
+        } else {
+          // Langsom, opgivende vuggen.
+          m = Transform.rotate(
+            angle: math.sin(t * 2 * math.pi) * 0.07,
+            alignment: Alignment.bottomCenter,
+            child: Mascot(
+              size: widget.size,
+              sad: (_enter.value * 1.4).clamp(0.0, 1.0),
+            ),
+          );
+        }
+        return SizedBox(
+          height: widget.size * (widget.happy ? 1.35 : 1.05),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Transform.scale(
+              scale: 0.3 + 0.7 * pop,
+              alignment: Alignment.bottomCenter,
+              child: m,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Konfetti, der drysser ned over skærmen én gang – til de rigtig gode gæt.
+class ConfettiBurst extends StatefulWidget {
+  const ConfettiBurst({super.key});
+
+  @override
+  State<ConfettiBurst> createState() => _ConfettiBurstState();
+}
+
+class _ConfettiBurstState extends State<ConfettiBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) {
+      return const SizedBox.shrink();
+    }
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => CustomPaint(
+          painter: _ConfettiPainter(_c.value),
+          size: Size.infinite,
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfettiPainter extends CustomPainter {
+  _ConfettiPainter(this.t);
+  final double t;
+
+  static const _colors = [
+    Kort.pin,
+    Kort.ink,
+    Color(0xFFE59A55),
+    Kort.water,
+    Color(0xFF8CC47A),
+    Color(0xFFE3B23C),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t >= 1) return;
+    final rnd = math.Random(42);
+    final fade = t > 0.75 ? (1 - t) / 0.25 : 1.0;
+    for (var i = 0; i < 70; i++) {
+      final x0 = rnd.nextDouble() * size.width;
+      final delay = rnd.nextDouble() * 0.25;
+      final speed = 0.6 + rnd.nextDouble() * 0.6;
+      final p = ((t - delay) / (1 - delay)).clamp(0.0, 1.0);
+      if (p <= 0) continue;
+      final y = -20 + p * speed * size.height * 1.1;
+      final x = x0 + math.sin(p * 6 + i) * 18;
+      final rot = p * 10 * (rnd.nextBool() ? 1 : -1);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(rot);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-4, -2.5, 8, 5),
+          const Radius.circular(1.5),
+        ),
+        Paint()..color = _colors[i % _colors.length].withValues(alpha: fade),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConfettiPainter old) => old.t != t;
 }

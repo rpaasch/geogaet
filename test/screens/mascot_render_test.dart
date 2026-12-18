@@ -22,7 +22,7 @@ void main() {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Mascot(size: 220),
-              Mascot(size: 220, squash: 1, look: 1),
+              Mascot(size: 220, sad: 1),
               Mascot(size: 60),
             ],
           ),

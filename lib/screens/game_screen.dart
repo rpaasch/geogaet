@@ -579,188 +579,202 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
       );
     }
 
-    final reduce = MediaQuery.of(context).disableAnimations;
-
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                  child: Row(
-                    children: [
-                      Text(
-                        'Runde ${client.roundIndex + 1} af ${client.roundTotal}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: Kort.ink,
-                        ),
-                      ),
-                      const Spacer(),
-                      _RoundDots(
-                        done: client.roundIndex + 1,
-                        total: client.roundTotal,
-                      ),
-                    ],
-                  ),
-                ),
-                // Kortet i en ramme.
-                Expanded(
-                  flex: 5,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Kort.ink, width: 2),
-                        ),
-                        child: GoogleMap(
-                          initialCameraPosition: CameraPosition(
-                            target: truth,
-                            zoom: 4,
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Runde ${client.roundIndex + 1} af ${client.roundTotal}',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: Kort.ink,
+                            ),
                           ),
-                          style: _resultMapStyle,
-                          markers: markers,
-                          polylines: lines,
-                          mapToolbarEnabled: false,
-                          myLocationButtonEnabled: false,
-                          zoomControlsEnabled: false,
-                          onMapCreated: (ctrl) async {
-                            await Future<void>.delayed(
-                              const Duration(milliseconds: 400),
-                            );
-                            if (points.length > 1) {
-                              await ctrl.animateCamera(
-                                CameraUpdate.newLatLngBounds(
-                                  _bounds(points),
-                                  70,
-                                ),
-                              );
-                            } else {
-                              await ctrl.animateCamera(
-                                CameraUpdate.newLatLngZoom(truth, 8),
-                              );
-                            }
-                          },
-                        ),
+                          const Spacer(),
+                          _RoundDots(
+                            done: client.roundIndex + 1,
+                            total: client.roundTotal,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-                // Resultatet med Plonks reaktion.
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        width: 92,
-                        child: happy && !reduce
-                            ? const BouncingMascot(size: 80)
-                            : const Mascot(size: 80, squash: 0.6),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _SpeechBubble(text: line),
-                            const SizedBox(height: 6),
-                            AnimatedBuilder(
-                              animation: _count,
-                              builder: (context, _) {
-                                final t = Curves.easeOutCubic.transform(
-                                  _count.value,
+                    // Kortet i en ramme.
+                    Expanded(
+                      flex: 5,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Kort.ink, width: 2),
+                            ),
+                            child: GoogleMap(
+                              initialCameraPosition: CameraPosition(
+                                target: truth,
+                                zoom: 4,
+                              ),
+                              style: _resultMapStyle,
+                              markers: markers,
+                              polylines: lines,
+                              mapToolbarEnabled: false,
+                              myLocationButtonEnabled: false,
+                              zoomControlsEnabled: false,
+                              onMapCreated: (ctrl) async {
+                                await Future<void>.delayed(
+                                  const Duration(milliseconds: 400),
                                 );
-                                return Text(
-                                  '+${(myPoints * t).round()}',
-                                  style: const TextStyle(
-                                    fontSize: 52,
-                                    height: 1,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -1.5,
-                                    color: Kort.pin,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                );
+                                if (points.length > 1) {
+                                  await ctrl.animateCamera(
+                                    CameraUpdate.newLatLngBounds(
+                                      _bounds(points),
+                                      70,
+                                    ),
+                                  );
+                                } else {
+                                  await ctrl.animateCamera(
+                                    CameraUpdate.newLatLngZoom(truth, 8),
+                                  );
+                                }
                               },
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              guessed
-                                  ? '${_formatKm(mine!.km!).replaceFirst(' væk', '')} fra stedet'
-                                  : 'Intet gæt',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                color: Kort.inkSoft,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: AnimatedBuilder(
-                    animation: _count,
-                    builder: (context, _) => _ScoreBar(
-                      value:
-                          myPoints /
-                          5000 *
-                          Curves.easeOutCubic.transform(_count.value),
                     ),
-                  ),
-                ),
-                if (multi)
-                  Expanded(
-                    flex: 3,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      children: [
-                        for (var i = 0; i < client.results.length; i++)
-                          _StandingRow(
-                            rank: i + 1,
-                            name: client.results[i].name,
-                            detail: client.results[i].km == null
-                                ? 'Nåede ikke at gætte'
-                                : _formatKm(client.results[i].km!),
-                            points: '+${client.results[i].points}',
-                            total: client.results[i].total,
-                            me: client.results[i].playerId == client.playerId,
+                    // Resultatet med Plonks reaktion.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          SizedBox(
+                            width: 92,
+                            child: ReactingMascot(happy: happy, size: 84),
                           ),
-                      ],
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: Text(
-                      '${mine?.total ?? 0} point i alt',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Kort.ink,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ScaleTransition(
+                                  alignment: Alignment.bottomLeft,
+                                  scale: CurvedAnimation(
+                                    parent: _count,
+                                    curve: const Interval(
+                                      0.1,
+                                      0.55,
+                                      curve: Curves.elasticOut,
+                                    ),
+                                  ),
+                                  child: _SpeechBubble(text: line),
+                                ),
+                                const SizedBox(height: 6),
+                                AnimatedBuilder(
+                                  animation: _count,
+                                  builder: (context, _) {
+                                    final t = Curves.easeOutCubic.transform(
+                                      _count.value,
+                                    );
+                                    return Text(
+                                      '+${(myPoints * t).round()}',
+                                      style: const TextStyle(
+                                        fontSize: 52,
+                                        height: 1,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -1.5,
+                                        color: Kort.pin,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  guessed
+                                      ? '${_formatKm(mine!.km!).replaceFirst(' væk', '')} fra stedet'
+                                      : 'Intet gæt',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    color: Kort.inkSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                const SizedBox(height: 12),
-                _NextBar(until: client.nextAt!, last: client.lastRound),
-              ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: AnimatedBuilder(
+                        animation: _count,
+                        builder: (context, _) => _ScoreBar(
+                          value:
+                              myPoints /
+                              5000 *
+                              Curves.easeOutCubic.transform(_count.value),
+                        ),
+                      ),
+                    ),
+                    if (multi)
+                      Expanded(
+                        flex: 3,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          children: [
+                            for (var i = 0; i < client.results.length; i++)
+                              _StandingRow(
+                                rank: i + 1,
+                                name: client.results[i].name,
+                                detail: client.results[i].km == null
+                                    ? 'Nåede ikke at gætte'
+                                    : _formatKm(client.results[i].km!),
+                                points: '+${client.results[i].points}',
+                                total: client.results[i].total,
+                                me:
+                                    client.results[i].playerId ==
+                                    client.playerId,
+                              ),
+                          ],
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                        child: Text(
+                          '${mine?.total ?? 0} point i alt',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Kort.ink,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    _NextBar(until: client.nextAt!, last: client.lastRound),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          if (myPoints >= 4000) const Positioned.fill(child: ConfettiBurst()),
+        ],
       ),
     );
   }
