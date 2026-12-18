@@ -32,7 +32,7 @@ class RegionInfo {
 
 const regions = [
   RegionInfo('dk', 'Danmark', 56.0, 10.8, 5.8, '🇩🇰'),
-  RegionInfo('uk', 'UK', 54.3, -3.0, 4.8, '🇬🇧'),
+  RegionInfo('cities', 'Storbyer', 25.0, 10.0, 0.8, '🏙️'),
   RegionInfo('eu', 'Europa', 50.0, 12.0, 3.0, '🇪🇺'),
   RegionInfo('world', 'Verden', 20.0, 0.0, 0.8, '🌍'),
 ];

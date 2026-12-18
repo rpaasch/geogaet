@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 
 /// Plonk – Plonkaroos maskot. En kortnål, der er halvt kænguru:
-/// lange ører, skæve googly-øjne, en lille jordklode i pungen og en fjeder,
+/// lange ører, store blanke øjne, en lille jordklode i pungen og en fjeder,
 /// hvor nålens spids skulle have været.
 class Mascot extends StatelessWidget {
   const Mascot({super.key, this.size = 120, this.squash = 0, this.look = 0});
@@ -264,21 +264,42 @@ class _MascotPainter extends CustomPainter {
       cheek,
     );
 
-    // Googly-øjne i to størrelser, der kigger hver sin vej.
-    void eye(Offset c, double r, Offset pupil) {
-      canvas.drawCircle(c, r, Paint()..color = Colors.white);
-      canvas.drawCircle(c, r, outline);
-      final p = c + pupil + Offset(look * 1.2, 0);
-      canvas.drawCircle(p, r * 0.45, Paint()..color = _ink);
+    // Store, blanke øjne med lysreflekser – søde frem for skøre.
+    void eye(Offset c) {
+      final shift = Offset(look * 0.8, 0);
+      final rect = Rect.fromCenter(
+        center: c + shift * 0.4,
+        width: 13.5,
+        height: 16.5,
+      );
+      canvas.drawOval(rect, Paint()..color = _ink);
+      // Svag blå glød nederst i øjet giver dybde.
+      canvas.save();
+      canvas.clipPath(Path()..addOval(rect));
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: rect.center + const Offset(0, 6),
+          width: 12,
+          height: 8,
+        ),
+        Paint()..color = const Color(0xFF2E5A82),
+      );
+      canvas.restore();
+      // Stor og lille reflektion.
       canvas.drawCircle(
-        p + Offset(-r * 0.15, -r * 0.18),
-        r * 0.13,
+        rect.center + const Offset(-2.6, -3.6) + shift,
+        3.4,
+        Paint()..color = Colors.white,
+      );
+      canvas.drawCircle(
+        rect.center + const Offset(2.9, 3.4) + shift,
+        1.5,
         Paint()..color = Colors.white,
       );
     }
 
-    eye(const Offset(40, 50), 8.5, const Offset(-2.2, -2.4));
-    eye(const Offset(61, 48), 10.5, const Offset(3.0, 2.6));
+    eye(const Offset(39, 50));
+    eye(const Offset(61, 50));
 
     // Stort, skævt grin med én tand og tunge.
     final mouth = Path()

@@ -355,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen> {
 /// Koordinater som undertitel – kortets eget sprog i stedet for flag.
 const _coords = {
   'dk': '56°N  10°Ø',
-  'uk': '54°N  3°V',
+  'cities': '50 byer',
   'eu': '50°N  12°Ø',
   'world': '0°N  0°Ø',
 };
