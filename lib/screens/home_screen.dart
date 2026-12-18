@@ -249,7 +249,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 width: w,
                                 child: _RegionCard(
                                   title: r.label,
-                                  subtitle: _coords[r.id] ?? '',
                                   selected: r.id == _region,
                                   onTap: () => setState(() => _region = r.id),
                                 ),
@@ -351,14 +350,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
-/// Koordinater som undertitel – kortets eget sprog i stedet for flag.
-const _coords = {
-  'dk': '56°N  10°Ø',
-  'cities': '50 byer',
-  'eu': '50°N  12°Ø',
-  'world': '0°N  0°Ø',
-};
 
 class _Wordmark extends StatelessWidget {
   const _Wordmark();
@@ -473,14 +464,14 @@ class _NameChip extends StatelessWidget {
 class _RegionCard extends StatelessWidget {
   const _RegionCard({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.selected,
     required this.onTap,
     this.trailing,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
@@ -504,7 +495,12 @@ class _RegionCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              subtitle == null ? 20 : 14,
+              14,
+              subtitle == null ? 20 : 14,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -521,17 +517,19 @@ class _RegionCard extends StatelessWidget {
                           color: fg,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: selected ? Kort.land : Kort.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: selected ? Kort.land : Kort.inkSoft,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
