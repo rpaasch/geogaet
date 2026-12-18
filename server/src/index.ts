@@ -559,6 +559,7 @@ interface Player {
   name: string;
   score: number;
   ws: WebSocket | null;
+  left?: boolean;
 }
 
 interface Guess {
@@ -596,6 +597,7 @@ export class Room extends DurableObject<Env> {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private autoStartTimer: ReturnType<typeof setTimeout> | null = null;
   private nextId = 1;
+  private lastResult: unknown = null;
 
   async init(config: RoomConfig): Promise<boolean> {
     const existing = await this.ctx.storage.get<RoomConfig>("config");
@@ -619,6 +621,23 @@ export class Room extends DurableObject<Env> {
     };
 
     if (!this.config) return fail("Ukendt spilkode.");
+
+    // Genopret forbindelsen for en spiller, der mistede den (fx mobilnet, der faldt ud).
+    const pid = new URL(request.url).searchParams.get("pid");
+    const back = pid ? this.players.get(pid) : undefined;
+    if (back && this.phase !== "lobby") {
+      const old = back.ws;
+      back.ws = server;
+      try {
+        old?.close(1000, "erstattet");
+      } catch {}
+      this.attach(back, server);
+      server.send(JSON.stringify({ type: "welcome", playerId: back.id }));
+      this.broadcastRoom();
+      this.sendState(back);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     if (this.phase !== "lobby") return fail("Spillet er allerede i gang.");
     if (this.connectedCount() >= MAX_PLAYERS) return fail("Spillet er fuldt.");
 
@@ -627,10 +646,7 @@ export class Room extends DurableObject<Env> {
     this.players.set(player.id, player);
     if (!this.hostId || !this.players.get(this.hostId)?.ws) this.hostId = player.id;
 
-    server.addEventListener("message", (event) => this.onMessage(player, event.data));
-    const onGone = () => this.onLeave(player);
-    server.addEventListener("close", onGone);
-    server.addEventListener("error", onGone);
+    this.attach(player, server);
 
     server.send(JSON.stringify({ type: "welcome", playerId: player.id }));
     this.broadcastRoom();
@@ -645,6 +661,48 @@ export class Room extends DurableObject<Env> {
     }
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private attach(player: Player, ws: WebSocket) {
+    ws.addEventListener("message", (event) => {
+      if (player.ws === ws) this.onMessage(player, event.data);
+    });
+    // Kun den aktuelle forbindelse tæller – en gammel, erstattet forbindelse ignoreres.
+    const onGone = () => {
+      if (player.ws === ws) this.onLeave(player);
+    };
+    ws.addEventListener("close", onGone);
+    ws.addEventListener("error", onGone);
+  }
+
+  /// Sender spillets aktuelle tilstand til en spiller, der lige er kommet tilbage.
+  private sendState(p: Player) {
+    if (this.phase === "loading") {
+      this.send(p, { type: "loading" });
+    } else if (this.phase === "round") {
+      const loc = this.locations[this.roundIndex];
+      const left = this.deadline ? Math.max(1, Math.ceil((this.deadline - Date.now()) / 1000)) : 0;
+      this.send(p, {
+        type: "round",
+        index: this.roundIndex,
+        total: this.locations.length,
+        panoId: loc.panoId,
+        deadline: this.deadline,
+        seconds: left,
+        guessed: this.guesses.has(p.id),
+        resumed: true,
+      });
+      this.send(p, { type: "guessed", playerId: "", count: this.guesses.size });
+    } else if (this.phase === "result" && this.lastResult) {
+      this.send(p, this.lastResult);
+    } else if (this.phase === "final") {
+      this.send(p, {
+        type: "final",
+        standings: [...this.players.values()]
+          .map((q) => ({ playerId: q.id, name: q.name, total: q.score }))
+          .sort((a, b) => b.total - a.total),
+      });
+    }
   }
 
   private connectedCount(): number {
@@ -696,6 +754,12 @@ export class Room extends DurableObject<Env> {
       void this.start();
     } else if (msg.type === "guess") {
       this.onGuess(player, msg.lat, msg.lng);
+    } else if (msg.type === "leave") {
+      player.left = true;
+      try {
+        player.ws?.close(1000, "forladt");
+      } catch {}
+      this.onLeave(player);
     } else if (msg.type === "ping") {
       this.send(player, { type: "pong" });
     }
@@ -712,7 +776,8 @@ export class Room extends DurableObject<Env> {
       }
     }
     if (this.connectedCount() === 0) {
-      this.clearTimers();
+      // Ingen er forbundet lige nu. Spillet venter – spilleren kan komme tilbage.
+      if (this.phase === "lobby" || [...this.players.values()].every((p) => p.left)) this.clearTimers();
       return;
     }
     this.broadcastRoom();
@@ -794,8 +859,13 @@ export class Room extends DurableObject<Env> {
   }
 
   private allGuessed(): boolean {
-    for (const p of this.players.values()) if (p.ws && !this.guesses.has(p.id)) return false;
-    return true;
+    let any = false;
+    for (const p of this.players.values()) {
+      if (!p.ws) continue;
+      any = true;
+      if (!this.guesses.has(p.id)) return false;
+    }
+    return any;
   }
 
   private onGuess(player: Player, lat: unknown, lng: unknown) {
@@ -816,7 +886,7 @@ export class Room extends DurableObject<Env> {
     this.phase = "result";
     const loc = this.locations[this.roundIndex];
     const isLast = this.roundIndex >= this.locations.length - 1;
-    this.broadcast({
+    this.lastResult = {
       type: "roundResult",
       index: this.roundIndex,
       total: this.locations.length,
@@ -837,7 +907,8 @@ export class Room extends DurableObject<Env> {
           };
         })
         .sort((a, b) => b.points - a.points),
-    });
+    };
+    this.broadcast(this.lastResult);
     this.timer = setTimeout(() => this.nextRound(), RESULT_SECONDS * 1000);
   }
 

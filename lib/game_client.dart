@@ -112,6 +112,21 @@ class GameClient extends ChangeNotifier {
   Timer? _ping;
   bool _disposed = false;
 
+  // Genopretning af forbindelsen (mobilnet falder ud, appen var i baggrunden …)
+  DateTime _lastMessage = DateTime.now();
+  int _retries = 0;
+  Timer? _retryTimer;
+  Timer? _guessCheck;
+  ({double lat, double lng, int round})? _pendingGuess;
+
+  /// True, mens vi prøver at få forbindelsen tilbage.
+  bool reconnecting = false;
+
+  bool get _inGame =>
+      code != null &&
+      playerId != null &&
+      (phase == Phase.loading || phase == Phase.round || phase == Phase.result);
+
   bool get isHost => playerId != null && playerId == hostId;
 
   // ------------------------------------------------------------ start
@@ -190,13 +205,25 @@ class GameClient extends ChangeNotifier {
   void guess(double lat, double lng) {
     if (hasGuessed) return;
     hasGuessed = true;
+    _pendingGuess = (lat: lat, lng: lng, round: roundIndex);
     _send({'type': 'guess', 'lat': lat, 'lng': lng});
+    // Kvitterer serveren ikke hurtigt, er forbindelsen død – så genopretter vi den.
+    _guessCheck?.cancel();
+    _guessCheck = Timer(const Duration(seconds: 5), () {
+      if (_pendingGuess != null && phase == Phase.round) _reconnect();
+    });
     _notify();
   }
 
   // ------------------------------------------------------------ beskeder
 
   void _onRoomMessage(Map<String, dynamic> msg) {
+    _lastMessage = DateTime.now();
+    if (reconnecting) {
+      reconnecting = false;
+      _retries = 0;
+      _notify();
+    }
     switch (msg['type']) {
       case 'welcome':
         playerId = msg['playerId'] as String;
@@ -239,10 +266,29 @@ class GameClient extends ChangeNotifier {
             ? DateTime.now().add(Duration(seconds: secs))
             : null;
         guessedCount = 0;
-        hasGuessed = false;
+        final pending = _pendingGuess;
+        if (msg['guessed'] == true) {
+          hasGuessed = true;
+          _pendingGuess = null;
+        } else if (pending != null && pending.round == roundIndex) {
+          // Gættet nåede aldrig frem – send det igen.
+          hasGuessed = true;
+          _send({'type': 'guess', 'lat': pending.lat, 'lng': pending.lng});
+        } else {
+          hasGuessed = false;
+          _pendingGuess = null;
+        }
       case 'guessed':
         guessedCount = msg['count'] as int;
+        if (msg['playerId'] == playerId) {
+          _pendingGuess = null;
+          _guessCheck?.cancel();
+        }
+      case 'pong':
+        return;
       case 'roundResult':
+        _pendingGuess = null;
+        _guessCheck?.cancel();
         phase = Phase.result;
         final truth = msg['truth'] as Map<String, dynamic>;
         truthLat = (truth['lat'] as num).toDouble();
@@ -299,18 +345,64 @@ class GameClient extends ChangeNotifier {
       onError: (_) => _connectionLost(channel),
       onDone: () => _connectionLost(channel),
     );
-    // Holder forbindelsen i live gennem mobilnetværk, der lukker tavse forbindelser.
-    _ping = Timer.periodic(
-      const Duration(seconds: 25),
-      (_) => _send({'type': 'ping'}),
-    );
+    // Holder forbindelsen i live og opdager, hvis den er død uden at sige det.
+    _lastMessage = DateTime.now();
+    _ping = Timer.periodic(const Duration(seconds: 10), (_) {
+      _send({'type': 'ping'});
+      if (_inGame &&
+          DateTime.now().difference(_lastMessage) >
+              const Duration(seconds: 25)) {
+        _reconnect();
+      }
+    });
   }
 
   void _connectionLost(WebSocketChannel channel) {
     // En gammel forbindelse, vi selv har lukket.
     if (channel != _channel) return;
     if (phase == Phase.finished || phase == Phase.error) return;
+    if (_inGame) {
+      _reconnect();
+      return;
+    }
     _fail('Forbindelsen til spillet blev afbrudt.');
+  }
+
+  /// Kaldes, når appen kommer tilbage i forgrunden.
+  void appResumed() {
+    if (!_inGame) return;
+    // Efter baggrunden er forbindelsen ofte død uden at vide det. Ny forbindelse er billig.
+    _reconnect();
+  }
+
+  void _reconnect() {
+    if (_disposed || !_inGame) return;
+    _retryTimer?.cancel();
+    if (_retries >= 6) {
+      _fail('Forbindelsen til spillet blev afbrudt.');
+      return;
+    }
+    final delay = Duration(milliseconds: _retries == 0 ? 0 : 800 * _retries);
+    _retries++;
+    reconnecting = true;
+    _close();
+    _notify();
+    _retryTimer = Timer(delay, () {
+      if (_disposed) return;
+      final uri = Uri.parse(
+        '${Config.wsUrl}/ws/room/$code?name=${Uri.encodeQueryComponent(name)}&pid=$playerId',
+      );
+      _open(uri, _onRoomMessage);
+      // Kommer der intet svar, prøver vi igen.
+      _retryTimer = Timer(const Duration(seconds: 6), () {
+        if (reconnecting) _reconnect();
+      });
+    });
+  }
+
+  /// Afbryd spillet – fortæller serveren, at vi er gået.
+  void leave() {
+    _send({'type': 'leave'});
   }
 
   void _send(Map<String, dynamic> msg) {
@@ -343,6 +435,9 @@ class GameClient extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retryTimer?.cancel();
+    _guessCheck?.cancel();
+    leave();
     _close();
     super.dispose();
   }

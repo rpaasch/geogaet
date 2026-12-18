@@ -21,11 +21,23 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> {
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   GameClient get c => widget.client;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) c.appResumed();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     c.dispose();
     super.dispose();
   }
@@ -35,8 +47,12 @@ class _GameScreenState extends State<GameScreen> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Forlad spillet?'),
-        content: const Text('Du kan ikke komme tilbage i samme spil.'),
+        title: const Text('Afbryd spillet?'),
+        content: Text(
+          c.solo
+              ? 'Dine point i dette spil går tabt.'
+              : 'Du kan ikke komme tilbage i samme spil.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -44,7 +60,7 @@ class _GameScreenState extends State<GameScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Forlad'),
+            child: const Text('Afbryd'),
           ),
         ],
       ),
@@ -309,6 +325,16 @@ class _Round extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
+                      Material(
+                        color: Colors.black54,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'Afbryd spillet',
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       _Chip(
                         text:
                             'Runde ${client.roundIndex + 1}/${client.roundTotal}',
@@ -338,7 +364,14 @@ class _Round extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Text(
-                            'Gæt sendt – venter på de andre …',
+                            client.reconnecting
+                                ? 'Forbinder igen …'
+                                : client.players
+                                          .where((p) => p.connected)
+                                          .length >
+                                      1
+                                ? 'Gæt sendt – venter på de andre …'
+                                : 'Gæt sendt …',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleMedium,
                           ),
@@ -864,7 +897,7 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
-          if (myPoints >= 4000) const Positioned.fill(child: ConfettiBurst()),
+          if (myPoints >= 3000) const Positioned.fill(child: ConfettiBurst()),
         ],
       ),
     );
@@ -1155,39 +1188,44 @@ class _Final extends StatelessWidget {
         automaticallyImplyLeading: false,
         title: const Text('Slutstilling'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: Stack(
         children: [
-          const Center(child: BouncingMascot(size: 100)),
-          const SizedBox(height: 16),
-          for (var i = 0; i < client.standings.length; i++)
-            Card(
-              color: client.standings[i].playerId == client.playerId
-                  ? theme.colorScheme.primaryContainer
-                  : null,
-              child: ListTile(
-                leading: Text(
-                  i < 3 ? medals[i] : '${i + 1}.',
-                  style: const TextStyle(fontSize: 28),
+          ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Center(child: BouncingMascot(size: 100)),
+              const SizedBox(height: 16),
+              for (var i = 0; i < client.standings.length; i++)
+                Card(
+                  color: client.standings[i].playerId == client.playerId
+                      ? theme.colorScheme.primaryContainer
+                      : null,
+                  child: ListTile(
+                    leading: Text(
+                      i < 3 ? medals[i] : '${i + 1}.',
+                      style: const TextStyle(fontSize: 28),
+                    ),
+                    title: Text(
+                      client.standings[i].name,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    trailing: Text(
+                      '${client.standings[i].total} / $max',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
                 ),
-                title: Text(
-                  client.standings[i].name,
-                  style: theme.textTheme.titleMedium,
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
                 ),
-                trailing: Text(
-                  '${client.standings[i].total} / $max',
-                  style: theme.textTheme.titleMedium,
-                ),
+                child: const Text('Til forsiden'),
               ),
-            ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            style: const ButtonStyle(
-              minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
-            ),
-            child: const Text('Til forsiden'),
+            ],
           ),
+          const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
         ],
       ),
     );
