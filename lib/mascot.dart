@@ -255,19 +255,27 @@ class _MascotPainter extends CustomPainter {
   }
 
   void _armsAndPin(Canvas canvas) {
-    // Kortnålen, som Plonk holder i højre pote.
+    // Kortnålen: Plonk holder om spidsen og løfter den skråt i vejret.
+    canvas.save();
+    canvas.translate(71, 84);
+    canvas.rotate(0.28);
     final pin = Path()
-      ..moveTo(78, 86)
-      ..cubicTo(72, 78, 70, 74, 70, 70)
-      ..arcToPoint(const Offset(86, 70), radius: const Radius.circular(8))
-      ..cubicTo(86, 74, 84, 78, 78, 86)
+      ..moveTo(0, 0)
+      ..cubicTo(-6, -8, -8, -12, -8, -17)
+      ..arcToPoint(const Offset(8, -17), radius: const Radius.circular(8))
+      ..cubicTo(8, -12, 6, -8, 0, 0)
       ..close();
     canvas.drawPath(pin, _fill(Kort.pin));
     canvas.drawPath(pin, _line(1.8));
-    canvas.drawCircle(const Offset(78, 70), 3, _fill(Colors.white));
+    canvas.drawCircle(const Offset(0, -17), 3, _fill(Colors.white));
+    canvas.restore();
 
-    for (final o in [const Offset(36, 82), const Offset(70, 82)]) {
-      final r = Rect.fromCenter(center: o, width: 10, height: 8);
+    // Poterne tegnes ovenpå, så den højre lukker om nålens spids.
+    for (final (o, w, h) in [
+      (const Offset(36, 82), 10.0, 8.0),
+      (const Offset(71, 83), 11.0, 9.0),
+    ]) {
+      final r = Rect.fromCenter(center: o, width: w, height: h);
       canvas.drawOval(r, _fill(_fur));
       canvas.drawOval(r, _line(1.8));
     }
