@@ -10,6 +10,9 @@ import '../game_client.dart';
 import '../mascot.dart';
 import '../street_view.dart';
 import '../theme.dart';
+import '../turns.dart';
+
+part 'turn_screen.dart';
 
 /// Ét spil fra lobby til slutstilling. Skærmen skifter efter serverens fase.
 class GameScreen extends StatefulWidget {
@@ -297,7 +300,13 @@ class _Round extends StatelessWidget {
   Future<void> _openGuess(BuildContext context) async {
     final pos = await Navigator.of(context).push<LatLng>(
       MaterialPageRoute(
-        builder: (_) => _GuessMap(client: client),
+        builder: (_) => GuessMap(
+          region: regionById(client.regionId),
+          bbox: client.bbox,
+          deadline: client.deadline,
+          listenable: client,
+          keepOpen: () => client.phase == Phase.round,
+        ),
         fullscreenDialog: true,
       ),
     );
@@ -399,15 +408,30 @@ class _Round extends StatelessWidget {
   }
 }
 
-class _GuessMap extends StatefulWidget {
-  const _GuessMap({required this.client});
-  final GameClient client;
+/// Kortet, hvor man sætter sin nål. Bruges både i samtidige spil og i spil på skift.
+class GuessMap extends StatefulWidget {
+  const GuessMap({
+    super.key,
+    required this.region,
+    this.bbox,
+    this.deadline,
+    this.listenable,
+    this.keepOpen,
+  });
+  final RegionInfo region;
+  final List<double>? bbox;
+  final DateTime? deadline;
+
+  /// Lytter på spillet og lukker kortet, når [keepOpen] ikke længere er sand
+  /// (fx når tiden løber ud).
+  final Listenable? listenable;
+  final bool Function()? keepOpen;
 
   @override
-  State<_GuessMap> createState() => _GuessMapState();
+  State<GuessMap> createState() => _GuessMapState();
 }
 
-class _GuessMapState extends State<_GuessMap>
+class _GuessMapState extends State<GuessMap>
     with SingleTickerProviderStateMixin {
   LatLng? _pin;
 
@@ -432,12 +456,12 @@ class _GuessMapState extends State<_GuessMap>
   @override
   void initState() {
     super.initState();
-    widget.client.addListener(_onChange);
+    widget.listenable?.addListener(_onChange);
   }
 
   @override
   void dispose() {
-    widget.client.removeListener(_onChange);
+    widget.listenable?.removeListener(_onChange);
     _hop.dispose();
     super.dispose();
   }
@@ -470,7 +494,7 @@ class _GuessMapState extends State<_GuessMap>
   // Lukker kortet, hvis tiden løber ud, mens man sidder og overvejer.
   void _onChange() {
     if (_closing || !mounted) return;
-    if (widget.client.phase == Phase.round) return;
+    if (widget.keepOpen?.call() ?? true) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     _close(null);
   }
@@ -478,12 +502,12 @@ class _GuessMapState extends State<_GuessMap>
   void _close(LatLng? result) {
     if (_closing) return;
     _closing = true;
-    widget.client.removeListener(_onChange);
+    widget.listenable?.removeListener(_onChange);
     Navigator.of(context).pop(result);
   }
 
   CameraPosition _initialCamera(RegionInfo region) {
-    final b = widget.client.bbox;
+    final b = widget.bbox;
     if (b != null && b.length == 4) {
       return CameraPosition(
         target: LatLng((b[1] + b[3]) / 2, (b[0] + b[2]) / 2),
@@ -498,15 +522,15 @@ class _GuessMapState extends State<_GuessMap>
 
   @override
   Widget build(BuildContext context) {
-    final region = regionById(widget.client.regionId);
+    final region = widget.region;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hvor er du?'),
         actions: [
-          if (widget.client.deadline != null)
+          if (widget.deadline != null)
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: _Countdown(deadline: widget.client.deadline!),
+              child: _Countdown(deadline: widget.deadline!),
             ),
         ],
       ),
@@ -528,7 +552,7 @@ class _GuessMapState extends State<_GuessMap>
                 child: GoogleMap(
                   initialCameraPosition: _initialCamera(region),
                   onMapCreated: (ctrl) async {
-                    final b = widget.client.bbox;
+                    final b = widget.bbox;
                     if (b == null || b.length != 4) return;
                     await Future<void>.delayed(
                       const Duration(milliseconds: 300),

@@ -1,0 +1,651 @@
+part of 'game_screen.dart';
+
+// ---------------------------------------------------------------- spil på skift
+
+/// Oversigten over ét spil på skift: hvis tur det er, stillingen og runderne.
+class TurnScreen extends StatefulWidget {
+  const TurnScreen({super.key, required this.ref});
+  final TurnRef ref;
+
+  @override
+  State<TurnScreen> createState() => _TurnScreenState();
+}
+
+class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
+  TurnState? _state;
+  String? _error;
+  bool _busy = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    // Mens man venter på de andre, kigger vi jævnligt efter, om det er ens tur.
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) {
+      final s = _state;
+      if (s != null && !s.myTurn && !s.finished && !_busy) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await TurnApi.view(widget.ref);
+      if (!mounted) return;
+      setState(() {
+        _state = s;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _play() async {
+    final s = _state;
+    if (s == null || !s.myTurn || s.panoId == null) return;
+    final round = s.current;
+    final pos = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => _TurnRoundScreen(state: s),
+        fullscreenDialog: true,
+      ),
+    );
+    if (pos == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final next = await TurnApi.guess(
+        widget.ref,
+        round,
+        pos.latitude,
+        pos.longitude,
+      );
+      if (!mounted) return;
+      setState(() => _state = next);
+      final played = next.history.where((h) => h.index == round).firstOrNull;
+      if (played != null) await _showRound(next, played);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gættet blev ikke gemt: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showRound(TurnState s, TurnRound r) {
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _TurnRoundResult(state: s, round: r),
+      ),
+    );
+  }
+
+  void _copyCode() {
+    Clipboard.setData(ClipboardData(text: widget.ref.code));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Koden ${widget.ref.code} er kopieret')),
+    );
+  }
+
+  Future<void> _remove() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Fjern spillet?'),
+        content: const Text(
+          'Spillet forsvinder fra din liste. De andre kan stadig se det.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Behold'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Fjern'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await TurnStore.remove(widget.ref.code);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _state;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s?.regionName ?? 'Spil på skift'),
+        actions: [
+          IconButton(
+            tooltip: 'Fjern fra listen',
+            onPressed: _remove,
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+      body: s == null
+          ? Center(
+              child: _error == null
+                  ? const BouncingMascot(size: 100)
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Mascot(size: 100, sad: 1),
+                          const SizedBox(height: 16),
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: _load,
+                            child: const Text('Prøv igen'),
+                          ),
+                        ],
+                      ),
+                    ),
+            )
+          : Stack(
+              children: [
+                RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                    children: [
+                      _hero(s),
+                      if (s.waitingForPlayers) ...[
+                        const SizedBox(height: 16),
+                        _codeCard(),
+                      ],
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Stilling',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Kort.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ..._standings(s),
+                      if (s.history.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Runder',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Kort.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final r in s.history.reversed) _roundTile(s, r),
+                      ],
+                    ],
+                  ),
+                ),
+                if (s.finished)
+                  const Positioned.fill(
+                    child: IgnorePointer(child: ConfettiBurst()),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _hero(TurnState s) {
+    String title;
+    String text;
+    Widget mascot = const BouncingMascot(size: 92);
+    if (s.finished) {
+      final best = [...s.players]..sort((a, b) => b.total.compareTo(a.total));
+      final won = best.first.id == s.me;
+      title = won ? 'Du vandt!' : '${best.first.name} vandt';
+      text = 'Alle ${s.rounds} runder er spillet.';
+      mascot = ReactingMascot(happy: won, size: 92);
+    } else if (s.myTurn) {
+      title = 'Din tur!';
+      text = s.waitingForPlayers
+          ? 'Spil runde 1 nu. Din ven spiller samme sted bagefter.'
+          : 'Runde ${s.current + 1} af ${s.rounds}.';
+    } else if (s.waitingForPlayers) {
+      title = 'Venter på en ven';
+      text =
+          'Send koden. Når din ven har spillet runde 1, er det din tur igen.';
+      mascot = const Mascot(size: 92, look: 0.6);
+    } else {
+      final names = s.waitingFor.map((p) => p.name).join(' og ');
+      title = 'Nu er det ${names.isEmpty ? 'de andres' : names}s tur';
+      text =
+          'Når ${names.isEmpty ? 'de' : names} har gættet runde ${s.current + 1}, '
+          'er det din tur igen. Siden opdaterer af sig selv.';
+      mascot = const Mascot(size: 92, look: 0.6);
+    }
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Kort.ink, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              mascot,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: Kort.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      text,
+                      style: const TextStyle(fontSize: 15, color: Kort.inkSoft),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (s.myTurn) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _busy ? null : _play,
+              icon: const Icon(Icons.play_arrow_rounded, size: 28),
+              label: Text(_busy ? 'Gemmer …' : 'Spil runde ${s.current + 1}'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(58),
+              ),
+            ),
+          ],
+          if (!s.finished)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _RoundDots(done: s.current, total: s.rounds),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _codeCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Kort.ink,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            'Giv din ven koden. Den skal skrives under "Har en kode".',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Kort.paper, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          SelectableText(
+            widget.ref.code,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 40,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 8,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _copyCode,
+            icon: const Icon(Icons.copy_rounded, color: Kort.paper),
+            label: const Text(
+              'Kopiér koden',
+              style: TextStyle(color: Kort.paper),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Kort.paper),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _standings(TurnState s) {
+    final sorted = [...s.players]..sort((a, b) => b.total.compareTo(a.total));
+    return [
+      for (var i = 0; i < sorted.length; i++)
+        _StandingRow(
+          rank: i + 1,
+          name: sorted[i].id == s.me
+              ? '${sorted[i].name} (dig)'
+              : sorted[i].name,
+          detail: s.finished
+              ? ''
+              : sorted[i].done
+              ? 'Har gættet runde ${s.current + 1}'
+              : 'Mangler runde ${s.current + 1}',
+          points: '',
+          total: sorted[i].total,
+          me: sorted[i].id == s.me,
+        ),
+    ];
+  }
+
+  Widget _roundTile(TurnState s, TurnRound r) {
+    final mine = r.guesses.where((g) => g.playerId == s.me).firstOrNull;
+    final others = r.guesses.where((g) => g.playerId != s.me).toList();
+    final detail = !r.complete
+        ? 'Venter på de andres gæt'
+        : others.isEmpty
+        ? ''
+        : others.map((g) => '${g.name} ${g.points}').join(' · ');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      onTap: () => _showRound(s, r),
+      leading: CircleAvatar(
+        backgroundColor: Kort.ink,
+        foregroundColor: Kort.paper,
+        child: Text('${r.index + 1}'),
+      ),
+      title: Text(
+        'Du fik ${mine?.points ?? 0} point',
+        style: const TextStyle(fontWeight: FontWeight.w700, color: Kort.ink),
+      ),
+      subtitle: detail.isEmpty ? null : Text(detail),
+      trailing: const Icon(Icons.chevron_right),
+    );
+  }
+}
+
+/// Street View for runden. Lukkes med et gæt (LatLng) eller uden (null).
+class _TurnRoundScreen extends StatelessWidget {
+  const _TurnRoundScreen({required this.state});
+  final TurnState state;
+
+  Future<void> _guess(BuildContext context) async {
+    final pos = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) =>
+            GuessMap(region: regionById(state.regionId), bbox: state.bbox),
+        fullscreenDialog: true,
+      ),
+    );
+    if (pos != null && context.mounted) Navigator.of(context).pop(pos);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SizedBox.expand(
+        child: Stack(
+          children: [
+            Positioned.fill(child: StreetViewPanorama(panoId: state.panoId!)),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: Colors.black54,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'Tilbage – du kan spille runden senere',
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _Chip(text: 'Runde ${state.current + 1}/${state.rounds}'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: 32,
+              child: SafeArea(
+                top: false,
+                child: FilledButton.icon(
+                  onPressed: () => _guess(context),
+                  icon: const Icon(Icons.map),
+                  label: const Text('Gæt på kortet'),
+                  style: const ButtonStyle(
+                    minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Resultatet af én runde: facit, alles gæt indtil videre og Plonks reaktion.
+class _TurnRoundResult extends StatelessWidget {
+  const _TurnRoundResult({required this.state, required this.round});
+  final TurnState state;
+  final TurnRound round;
+
+  @override
+  Widget build(BuildContext context) {
+    final truth = LatLng(round.truthLat, round.truthLng);
+    final mine = round.guesses.where((g) => g.playerId == state.me).firstOrNull;
+    final myPoints = mine?.points ?? 0;
+    final (line, happy) = _reaction(myPoints, mine != null);
+    final missing = state.players
+        .where((p) => !round.guesses.any((g) => g.playerId == p.id))
+        .map((p) => p.name)
+        .toList();
+
+    final markers = <Marker>{
+      Marker(
+        markerId: const MarkerId('truth'),
+        position: truth,
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        infoWindow: const InfoWindow(title: 'Her var det'),
+      ),
+    };
+    final lines = <Polyline>{};
+    final pts = <LatLng>[truth];
+    for (final g in round.guesses) {
+      final pos = LatLng(g.lat, g.lng);
+      final me = g.playerId == state.me;
+      pts.add(pos);
+      markers.add(
+        Marker(
+          markerId: MarkerId('g${g.playerId}'),
+          position: pos,
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            me ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure,
+          ),
+          infoWindow: InfoWindow(title: g.name),
+        ),
+      );
+      lines.add(
+        Polyline(
+          polylineId: PolylineId('l${g.playerId}'),
+          points: [pos, truth],
+          width: 4,
+          color: me ? Kort.pin : Kort.ink.withValues(alpha: 0.6),
+          patterns: [PatternItem.dash(14), PatternItem.gap(8)],
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Runde ${round.index + 1} af ${state.rounds}'),
+      ),
+      body: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Kort.ink, width: 2),
+                        ),
+                        child: GoogleMap(
+                          initialCameraPosition: CameraPosition(
+                            target: truth,
+                            zoom: 6,
+                          ),
+                          style: _resultMapStyle,
+                          markers: markers,
+                          polylines: lines,
+                          mapToolbarEnabled: false,
+                          myLocationButtonEnabled: false,
+                          zoomControlsEnabled: false,
+                          onMapCreated: (ctrl) async {
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 400),
+                            );
+                            await ctrl.animateCamera(
+                              pts.length > 1
+                                  ? CameraUpdate.newLatLngBounds(
+                                      _bounds(pts),
+                                      70,
+                                    )
+                                  : CameraUpdate.newLatLngZoom(truth, 8),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 4,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          ReactingMascot(happy: happy, size: 76),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _SpeechBubble(text: line),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '$myPoints point',
+                                  style: const TextStyle(
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
+                                    color: Kort.ink,
+                                  ),
+                                ),
+                                if (mine != null)
+                                  Text(
+                                    _kmText(mine.km),
+                                    style: const TextStyle(color: Kort.inkSoft),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _ScoreBar(value: myPoints / 5000),
+                      const SizedBox(height: 16),
+                      for (var i = 0; i < round.guesses.length; i++)
+                        _StandingRow(
+                          rank: i + 1,
+                          name: round.guesses[i].name,
+                          detail: _kmText(round.guesses[i].km),
+                          points: '+${round.guesses[i].points}',
+                          total: state.players
+                              .firstWhere(
+                                (p) => p.id == round.guesses[i].playerId,
+                              )
+                              .total,
+                          me: round.guesses[i].playerId == state.me,
+                        ),
+                      if (missing.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Nu er det ${missing.join(' og ')}s tur på samme sted. '
+                            'Du ser gættet, når det er sendt.',
+                            style: const TextStyle(color: Kort.inkSoft),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: const ButtonStyle(
+                          minimumSize: WidgetStatePropertyAll(
+                            Size.fromHeight(54),
+                          ),
+                        ),
+                        child: const Text('Videre'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (myPoints >= 3000)
+            const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
+        ],
+      ),
+    );
+  }
+}
+
+String _kmText(double km) {
+  if (km < 1) return '${(km * 1000).round()} m fra stedet';
+  if (km < 10) {
+    return '${km.toStringAsFixed(1).replaceAll('.', ',')} km fra stedet';
+  }
+  return '${km.round()} km fra stedet';
+}

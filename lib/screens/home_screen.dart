@@ -7,6 +7,7 @@ import '../config.dart';
 import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
+import '../turns.dart';
 import 'area_picker_screen.dart';
 import 'game_screen.dart';
 
@@ -17,7 +18,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  /// Spil på skift, man er med i – med seneste kendte status.
+  List<(TurnRef, TurnState?)> _turns = [];
   final _name = TextEditingController();
   String _region = 'dk';
   List<Area> _areas = [];
@@ -25,8 +28,143 @@ class _HomeScreenState extends State<HomeScreen> {
   int _seconds = 90; // 0 = ingen tidsgrænse
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadTurns();
+  }
+
+  Future<void> _loadTurns() async {
+    final refs = await TurnStore.all();
+    final states = await Future.wait(
+      refs.map((r) async {
+        try {
+          return await TurnApi.view(r);
+        } on TurnException catch (e) {
+          // Spillet er udløbet på serveren – så fjerner vi det fra listen.
+          if (e.message.contains('findes ikke')) await TurnStore.remove(r.code);
+          return null;
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+    final list = <(TurnRef, TurnState?)>[];
+    final all = await TurnStore.all();
+    for (var i = 0; i < refs.length; i++) {
+      if (all.any((r) => r.code == refs[i].code)) {
+        list.add((refs[i], states[i]));
+      }
+    }
+    // Din tur øverst, færdige spil nederst.
+    int rank((TurnRef, TurnState?) t) {
+      final s = t.$2;
+      if (s == null) return 2;
+      if (s.myTurn) return 0;
+      return s.finished ? 3 : 1;
+    }
+
+    list.sort((a, b) => rank(a).compareTo(rank(b)));
+    if (mounted) setState(() => _turns = list);
+  }
+
+  Future<void> _openTurn(TurnRef ref) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => TurnScreen(ref: ref)));
+    _loadTurns();
+  }
+
+  /// Opret et spil på skift og åbn det.
+  Future<void> _createTurn() async {
+    final c = await _client();
+    if (c == null || !mounted) return;
+    c.dispose();
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BouncingMascot(size: 90),
+            SizedBox(height: 12),
+            Text('Plonk finder steder …', textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+    try {
+      final ref = await TurnApi.create(
+        name: _name.text.trim(),
+        region: _region,
+        areas: _areas.map((a) => a.id).toList(),
+        rounds: _rounds,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      await _openTurn(ref);
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// Vælg mellem at spille samtidig og på skift.
+  Future<void> _invite() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Kort.paper,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Hvordan vil I spille?',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Kort.ink,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _ChoiceCard(
+                icon: Icons.swap_horiz_rounded,
+                title: 'På skift',
+                text:
+                    'Du gætter først, så er det din vens tur på samme sted. '
+                    'I spiller, når det passer jer.',
+                onTap: () => Navigator.pop(ctx, 'turn'),
+              ),
+              const SizedBox(height: 10),
+              _ChoiceCard(
+                icon: Icons.bolt_rounded,
+                title: 'Samtidig',
+                text: 'I spiller samme runde på samme tid med en fælles kode.',
+                onTap: () => Navigator.pop(ctx, 'live'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == 'turn') await _createTurn();
+    if (choice == 'live') await _friends();
+  }
+
+  @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadTurns();
     AreaSelection.read().then((a) {
       if (mounted) setState(() => _areas = a);
     });
@@ -162,7 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-            LengthLimitingTextInputFormatter(5),
+            LengthLimitingTextInputFormatter(6),
           ],
           style: const TextStyle(fontSize: 28, letterSpacing: 6),
           textAlign: TextAlign.center,
@@ -183,6 +321,23 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (code == null || code.trim().length < 4) {
       c.dispose();
+      return;
+    }
+    // Spil på skift har koder med seks tegn, samtidige spil fem.
+    if (code.trim().length == 6) {
+      c.dispose();
+      final existing = (await TurnStore.all())
+          .where((r) => r.code == code.trim().toUpperCase())
+          .firstOrNull;
+      try {
+        final ref =
+            existing ?? await TurnApi.join(code.trim(), _name.text.trim());
+        if (mounted) await _openTurn(ref);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
       return;
     }
     _open(c);
@@ -234,6 +389,17 @@ class _HomeScreenState extends State<HomeScreen> {
                         height: 1.3,
                       ),
                     ),
+                    if (_turns.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      const _Heading('Dine spil på skift'),
+                      const SizedBox(height: 10),
+                      for (final (ref, st) in _turns)
+                        _TurnTile(
+                          code: ref.code,
+                          state: st,
+                          onTap: () => _openTurn(ref),
+                        ),
+                    ],
                     const SizedBox(height: 28),
                     const _Heading('Hvor vil du hen?'),
                     const SizedBox(height: 12),
@@ -310,8 +476,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: _ModeTile(
                             icon: Icons.group_add_rounded,
-                            label: 'Inviter venner',
-                            onTap: _friends,
+                            label: 'Spil med venner',
+                            onTap: _invite,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -678,6 +844,140 @@ class _Credit extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.icon,
+    required this.title,
+    required this.text,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Kort.ink, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(icon, color: Kort.pin, size: 32),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Kort.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(text, style: const TextStyle(color: Kort.inkSoft)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TurnTile extends StatelessWidget {
+  const _TurnTile({
+    required this.code,
+    required this.state,
+    required this.onTap,
+  });
+  final String code;
+  final TurnState? state;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final mine = s?.myTurn ?? false;
+    final others = s == null
+        ? ''
+        : s.players.where((p) => p.id != s.me).map((p) => p.name).join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: mine ? Kort.ink : Colors.white.withValues(alpha: 0.75),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Kort.ink, width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  mine
+                      ? Icons.play_circle_fill_rounded
+                      : Icons.hourglass_top_rounded,
+                  color: mine ? Kort.pin : Kort.inkSoft,
+                  size: 30,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s == null
+                            ? 'Spil $code'
+                            : others.isEmpty
+                            ? '${s.regionName} · $code'
+                            : 'Mod $others · ${s.regionName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: mine ? Kort.paper : Kort.ink,
+                        ),
+                      ),
+                      Text(
+                        s?.status ?? 'Kunne ikke hente status',
+                        style: TextStyle(
+                          color: mine ? Kort.paper : Kort.inkSoft,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: mine ? Kort.paper : Kort.inkSoft,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

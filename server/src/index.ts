@@ -12,6 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  TURN: DurableObjectNamespace<Turn>;
   MAPS_API_KEY: string;
 }
 
@@ -342,9 +343,9 @@ function points(km: number, region: Region): number {
 }
 
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-function newCode(): string {
+function newCode(length = 5): string {
   let s = "";
-  for (let i = 0; i < 5; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  for (let i = 0; i < length; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
   return s;
 }
 
@@ -358,6 +359,50 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
   });
+}
+
+type GameConfig = Omit<RoomConfig, "code" | "quick" | "expected">;
+
+/// Læser region, områder, runder og tid fra en forespørgsel.
+async function buildGameConfig(raw: unknown): Promise<GameConfig | { error: string }> {
+  const body = (raw ?? {}) as { region?: string; areas?: unknown; rounds?: number; seconds?: number };
+  const rounds = ROUND_CHOICES.includes(body.rounds ?? -1) ? body.rounds! : DEFAULT_ROUNDS;
+  const seconds = SECONDS_CHOICES.includes(body.seconds ?? -1) ? body.seconds! : DEFAULT_SECONDS;
+  if (body.region === "custom") {
+    const ids = Array.isArray(body.areas)
+      ? [...new Set(body.areas.filter((x): x is string => typeof x === "string" && /^[kp]\d{3,4}$/.test(x)))]
+      : [];
+    if (ids.length === 0 || ids.length > MAX_AREAS) return { error: `Vælg mellem 1 og ${MAX_AREAS} områder.` };
+    const index = await loadIndex();
+    const chosen = ids.map((id) => index.find((a) => a.id === id)).filter((a): a is AreaInfo => !!a);
+    if (chosen.length !== ids.length) return { error: "Ukendt område." };
+    return {
+      region: "custom",
+      areas: ids,
+      regionName: areasName(chosen),
+      scaleKm: areasScaleKm(chosen),
+      bbox: unionBbox(chosen),
+      rounds,
+      seconds,
+    };
+  }
+  const region = body.region && REGIONS[body.region] ? body.region : "dk";
+  return { region, regionName: REGIONS[region].name, rounds, seconds };
+}
+
+/// Slår regionen op – for egne områder hentes grænserne.
+async function resolveRegionFor(cfg: GameConfig): Promise<Region> {
+  if (cfg.region !== "custom") return REGIONS[cfg.region];
+  const index = await loadIndex();
+  const areas = await Promise.all(
+    (cfg.areas ?? []).map(async (id) => {
+      const info = index.find((a) => a.id === id);
+      if (!info) throw new Error(`Ukendt område ${id}`);
+      const data = await fetchCachedJson<{ p: number[][][][] }>(AREA_BASE + id + ".json");
+      return { ...info, polys: data.p };
+    }),
+  );
+  return { name: cfg.regionName, boxes: [], radius: 0, scaleKm: cfg.scaleKm ?? 5, areas };
 }
 
 async function createRoom(env: Env, cfg: Omit<RoomConfig, "code">): Promise<string> {
@@ -393,49 +438,40 @@ export default {
     }
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as {
-        region?: string;
-        areas?: unknown;
-        rounds?: number;
-        seconds?: number;
-      };
-      const rounds = ROUND_CHOICES.includes(body.rounds ?? -1) ? body.rounds! : DEFAULT_ROUNDS;
-      const seconds = SECONDS_CHOICES.includes(body.seconds ?? -1) ? body.seconds! : DEFAULT_SECONDS;
-
-      if (body.region === "custom") {
-        const ids = Array.isArray(body.areas)
-          ? [...new Set(body.areas.filter((x): x is string => typeof x === "string" && /^[kp]\d{3,4}$/.test(x)))]
-          : [];
-        if (ids.length === 0 || ids.length > MAX_AREAS) {
-          return json({ error: `Vælg mellem 1 og ${MAX_AREAS} områder.` }, 400);
-        }
-        const index = await loadIndex();
-        const chosen = ids.map((id) => index.find((a) => a.id === id)).filter((a): a is AreaInfo => !!a);
-        if (chosen.length !== ids.length) return json({ error: "Ukendt område." }, 400);
-        const code = await createRoom(env, {
-          region: "custom",
-          areas: ids,
-          regionName: areasName(chosen),
-          scaleKm: areasScaleKm(chosen),
-          bbox: unionBbox(chosen),
-          quick: false,
-          expected: 0,
-          rounds,
-          seconds,
-        });
-        return json({ code });
-      }
-
-      const region = body.region && REGIONS[body.region] ? body.region : "dk";
-      const code = await createRoom(env, {
-        region,
-        regionName: REGIONS[region].name,
-        quick: false,
-        expected: 0,
-        rounds,
-        seconds,
-      });
+      const built = await buildGameConfig(await request.json().catch(() => ({})));
+      if ("error" in built) return json({ error: built.error }, 400);
+      const code = await createRoom(env, { ...built, quick: false, expected: 0 });
       return json({ code });
+    }
+
+    // ---- spil på skift (hver sin telefon, hver sin tur)
+    if (url.pathname === "/api/turns" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { name?: string };
+      const built = await buildGameConfig(body);
+      if ("error" in built) return json({ error: built.error }, 400);
+      for (let i = 0; i < 5; i++) {
+        const code = newCode(6);
+        const res = await env.TURN.get(env.TURN.idFromName(code)).create({ ...built, code }, cleanName(body.name ?? null));
+        if (res) return json(res, "error" in res ? 400 : 200);
+      }
+      return json({ error: "Kunne ikke oprette spillet." }, 500);
+    }
+    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess)?$/);
+    if (turnMatch) {
+      const stub = env.TURN.get(env.TURN.idFromName(turnMatch[1].toUpperCase()));
+      if (request.method === "GET") {
+        return json(await stub.view(url.searchParams.get("token") ?? ""));
+      }
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      if (turnMatch[2] === "/join" && request.method === "POST") {
+        return json(await stub.join(cleanName(body.name as string)));
+      }
+      if (turnMatch[2] === "/guess" && request.method === "POST") {
+        return json(
+          await stub.guess(String(body.token ?? ""), Number(body.round), Number(body.lat), Number(body.lng)),
+        );
+      }
+      return json({ error: "Ikke fundet" }, 404);
     }
 
     const roomMatch = url.pathname.match(/^\/ws\/room\/([A-Za-z0-9]{4,8})$/);
@@ -791,19 +827,8 @@ export class Room extends DurableObject<Env> {
     this.autoStartTimer = null;
   }
 
-  private async resolveRegion(): Promise<Region> {
-    const cfg = this.config!;
-    if (cfg.region !== "custom") return REGIONS[cfg.region];
-    const index = await loadIndex();
-    const areas = await Promise.all(
-      (cfg.areas ?? []).map(async (id) => {
-        const info = index.find((a) => a.id === id);
-        if (!info) throw new Error(`Ukendt område ${id}`);
-        const data = await fetchCachedJson<{ p: number[][][][] }>(AREA_BASE + id + ".json");
-        return { ...info, polys: data.p };
-      }),
-    );
-    return { name: cfg.regionName, boxes: [], radius: 0, scaleKm: cfg.scaleKm ?? 5, areas };
+  private resolveRegion(): Promise<Region> {
+    return resolveRegionFor(this.config!);
   }
 
   private async start() {
@@ -924,4 +949,173 @@ export class Room extends DurableObject<Env> {
     // Rummet ryddes, så koden kan genbruges senere.
     void this.ctx.storage.deleteAll();
   }
+}
+
+// ---------------------------------------------------------------- spil på skift
+
+interface TurnPlayer {
+  id: string;
+  name: string;
+  token: string;
+}
+
+interface TurnGame {
+  code: string;
+  cfg: GameConfig;
+  locations: Location[];
+  players: TurnPlayer[];
+  guesses: Record<string, Guess>[]; // pr. runde: spiller-id → gæt
+  updated: number;
+}
+
+const TURN_TTL_MS = 30 * 24 * 3600 * 1000;
+
+function newToken(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/// Ét spil, hvor man spiller de samme steder på skift – hver gang det passer.
+/// En runde åbner først, når alle har gættet den forrige.
+export class Turn extends DurableObject<Env> {
+  private game: TurnGame | null = null;
+
+  private async load(): Promise<TurnGame | null> {
+    if (!this.game) this.game = (await this.ctx.storage.get<TurnGame>("game")) ?? null;
+    return this.game;
+  }
+
+  private async save() {
+    this.game!.updated = Date.now();
+    await this.ctx.storage.put("game", this.game!);
+    await this.ctx.storage.setAlarm(Date.now() + TURN_TTL_MS);
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+    this.game = null;
+  }
+
+  /// Første runde, hvor nogen mangler at gætte. Kræver mindst to spillere for at komme videre.
+  private current(g: TurnGame): number {
+    for (let r = 0; r < g.locations.length; r++) {
+      if (g.players.length < 2) return r;
+      if (g.players.some((p) => !g.guesses[r]?.[p.id])) return r;
+    }
+    return g.locations.length;
+  }
+
+  async create(cfg: GameConfig & { code: string }, name: string) {
+    if (await this.load()) return null; // koden er optaget
+    let region: Region;
+    let budget = 45;
+    try {
+      region = await resolveRegionFor(cfg);
+      if (region.areas) budget -= 1 + region.areas.length;
+    } catch {
+      return { error: "Kunne ikke hente områdets grænser. Prøv igen." };
+    }
+    const locations = await findLocations(region, this.env.MAPS_API_KEY, cfg.rounds, budget);
+    if (locations.length === 0) return { error: "Kunne ikke finde Street View-steder. Prøv igen." };
+    const { code, ...rest } = cfg;
+    const me: TurnPlayer = { id: "1", name, token: newToken() };
+    this.game = {
+      code,
+      cfg: rest,
+      locations,
+      players: [me],
+      guesses: locations.map(() => ({})),
+      updated: Date.now(),
+    };
+    await this.save();
+    return { code, playerId: me.id, token: me.token };
+  }
+
+  async join(name: string) {
+    const g = await this.load();
+    if (!g) return { error: "Ukendt spilkode." };
+    // Man kan være med, indtil første runde er spillet færdig.
+    if (this.current(g) > 0) return { error: "Spillet er allerede i gang." };
+    if (g.players.length >= MAX_PLAYERS) return { error: "Spillet er fuldt." };
+    const p: TurnPlayer = { id: String(g.players.length + 1), name, token: newToken() };
+    g.players.push(p);
+    await this.save();
+    return { code: g.code, playerId: p.id, token: p.token };
+  }
+
+  async view(token: string) {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    const current = this.current(g);
+    const total = g.locations.length;
+    const myTurn = current < total && !g.guesses[current]?.[me.id];
+    const region = resolveName(g);
+    return {
+      code: g.code,
+      region: g.cfg.region,
+      regionName: region,
+      bbox: g.cfg.bbox ?? null,
+      rounds: total,
+      seconds: g.cfg.seconds,
+      current,
+      finished: current >= total,
+      me: me.id,
+      myTurn,
+      // Panoramaet udleveres kun til den, der skal gætte nu.
+      panoId: myTurn ? g.locations[current].panoId : null,
+      updated: g.updated,
+      players: g.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        total: g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0),
+        done: current >= total || !!g.guesses[current]?.[p.id],
+      })),
+      // Runder, man selv har gættet: facit og alles gæt indtil videre.
+      history: g.locations
+        .map((loc, i) => ({ loc, i }))
+        .filter(({ i }) => !!g.guesses[i]?.[me.id])
+        .map(({ loc, i }) => ({
+          index: i,
+          truth: { lat: loc.lat, lng: loc.lng },
+          complete: i < current,
+          guesses: g.players
+            .filter((p) => g.guesses[i][p.id])
+            .map((p) => {
+              const x = g.guesses[i][p.id];
+              return {
+                playerId: p.id,
+                name: p.name,
+                lat: x.lat,
+                lng: x.lng,
+                km: Math.round(x.km * 10) / 10,
+                points: x.points,
+              };
+            })
+            .sort((a, b) => b.points - a.points),
+        })),
+    };
+  }
+
+  async guess(token: string, round: number, lat: number, lng: number) {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      return { error: "Ugyldigt gæt." };
+    if (round !== this.current(g) || g.guesses[round]?.[me.id]) return this.view(token); // allerede gættet
+    const loc = g.locations[round];
+    const km = distanceKm(lat, lng, loc.lat, loc.lng);
+    const scale = g.cfg.region === "custom" ? (g.cfg.scaleKm ?? 5) : REGIONS[g.cfg.region].scaleKm;
+    g.guesses[round][me.id] = { lat, lng, km, points: points(km, { scaleKm: scale } as Region) };
+    await this.save();
+    return this.view(token);
+  }
+}
+
+function resolveName(g: TurnGame): string {
+  return g.cfg.regionName ?? REGIONS[g.cfg.region]?.name ?? "";
 }

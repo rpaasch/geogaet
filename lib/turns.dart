@@ -1,0 +1,286 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'config.dart';
+
+/// Et spil på skift, som man selv er med i. Gemmes på telefonen.
+class TurnRef {
+  TurnRef(this.code, this.playerId, this.token);
+  final String code;
+  final String playerId;
+  final String token;
+
+  Map<String, String> toJson() => {
+    'code': code,
+    'playerId': playerId,
+    'token': token,
+  };
+
+  static TurnRef fromJson(Map<String, dynamic> j) => TurnRef(
+    j['code'] as String,
+    j['playerId'] as String,
+    j['token'] as String,
+  );
+}
+
+class TurnPlayer {
+  TurnPlayer(this.id, this.name, this.total, this.done);
+  final String id;
+  final String name;
+  final int total;
+
+  /// Har gættet i den runde, der er i gang.
+  final bool done;
+}
+
+class TurnGuess {
+  TurnGuess(this.playerId, this.name, this.lat, this.lng, this.km, this.points);
+  final String playerId;
+  final String name;
+  final double lat;
+  final double lng;
+  final double km;
+  final int points;
+}
+
+class TurnRound {
+  TurnRound(
+    this.index,
+    this.truthLat,
+    this.truthLng,
+    this.complete,
+    this.guesses,
+  );
+  final int index;
+  final double truthLat;
+  final double truthLng;
+
+  /// Alle har gættet.
+  final bool complete;
+  final List<TurnGuess> guesses;
+}
+
+class TurnState {
+  TurnState({
+    required this.code,
+    required this.regionId,
+    required this.regionName,
+    required this.bbox,
+    required this.rounds,
+    required this.current,
+    required this.finished,
+    required this.me,
+    required this.myTurn,
+    required this.panoId,
+    required this.players,
+    required this.history,
+  });
+
+  final String code;
+  final String regionId;
+  final String regionName;
+  final List<double>? bbox;
+  final int rounds;
+  final int current;
+  final bool finished;
+  final String me;
+  final bool myTurn;
+  final String? panoId;
+  final List<TurnPlayer> players;
+  final List<TurnRound> history;
+
+  bool get waitingForPlayers => players.length < 2;
+
+  /// Dem, vi venter på i den runde, der er i gang.
+  List<TurnPlayer> get waitingFor =>
+      players.where((p) => !p.done && p.id != me).toList();
+
+  TurnPlayer get mine => players.firstWhere((p) => p.id == me);
+
+  /// Kort status til listen på forsiden.
+  String get status {
+    if (finished) {
+      final best = [...players]..sort((a, b) => b.total.compareTo(a.total));
+      return best.first.id == me ? 'Du vandt! 🏆' : '${best.first.name} vandt';
+    }
+    if (myTurn) return 'Din tur · runde ${current + 1} af $rounds';
+    if (waitingForPlayers) return 'Venter på, at en ven kommer med';
+    final names = waitingFor.map((p) => p.name).toList();
+    return names.isEmpty ? 'Venter …' : 'Venter på ${names.join(' og ')}';
+  }
+
+  static TurnState fromJson(Map<String, dynamic> j) {
+    return TurnState(
+      code: j['code'] as String,
+      regionId: j['region'] as String,
+      regionName: j['regionName'] as String? ?? '',
+      bbox: (j['bbox'] as List?)?.map((v) => (v as num).toDouble()).toList(),
+      rounds: j['rounds'] as int,
+      current: j['current'] as int,
+      finished: j['finished'] as bool,
+      me: j['me'] as String,
+      myTurn: j['myTurn'] as bool,
+      panoId: j['panoId'] as String?,
+      players: (j['players'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (p) => TurnPlayer(
+              p['id'] as String,
+              p['name'] as String,
+              p['total'] as int,
+              p['done'] as bool,
+            ),
+          )
+          .toList(),
+      history: (j['history'] as List).cast<Map<String, dynamic>>().map((h) {
+        final t = h['truth'] as Map<String, dynamic>;
+        return TurnRound(
+          h['index'] as int,
+          (t['lat'] as num).toDouble(),
+          (t['lng'] as num).toDouble(),
+          h['complete'] as bool,
+          (h['guesses'] as List)
+              .cast<Map<String, dynamic>>()
+              .map(
+                (g) => TurnGuess(
+                  g['playerId'] as String,
+                  g['name'] as String,
+                  (g['lat'] as num).toDouble(),
+                  (g['lng'] as num).toDouble(),
+                  (g['km'] as num).toDouble(),
+                  g['points'] as int,
+                ),
+              )
+              .toList(),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class TurnException implements Exception {
+  TurnException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Taler med serveren om spil på skift.
+class TurnApi {
+  static Uri _u(String path) => Uri.parse('${Config.serverUrl}$path');
+
+  static Map<String, dynamic> _decode(http.Response r) {
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw TurnException('Serveren svarede ikke ordentligt. Prøv igen.');
+    }
+    if (j['error'] != null) throw TurnException(j['error'] as String);
+    return j;
+  }
+
+  static Future<TurnRef> create({
+    required String name,
+    required String region,
+    required List<String> areas,
+    required int rounds,
+  }) async {
+    final r = await http
+        .post(
+          _u('/api/turns'),
+          body: jsonEncode({
+            'name': name,
+            'region': region,
+            if (region == 'custom') 'areas': areas,
+            'rounds': rounds,
+            'seconds': 0,
+          }),
+        )
+        .timeout(const Duration(seconds: 40));
+    final j = _decode(r);
+    final ref = TurnRef(
+      j['code'] as String,
+      j['playerId'] as String,
+      j['token'] as String,
+    );
+    await TurnStore.add(ref);
+    return ref;
+  }
+
+  static Future<TurnRef> join(String code, String name) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${code.toUpperCase()}/join'),
+          body: jsonEncode({'name': name}),
+        )
+        .timeout(const Duration(seconds: 20));
+    final j = _decode(r);
+    final ref = TurnRef(
+      j['code'] as String,
+      j['playerId'] as String,
+      j['token'] as String,
+    );
+    await TurnStore.add(ref);
+    return ref;
+  }
+
+  static Future<TurnState> view(TurnRef ref) async {
+    final r = await http
+        .get(_u('/api/turns/${ref.code}?token=${ref.token}'))
+        .timeout(const Duration(seconds: 20));
+    return TurnState.fromJson(_decode(r));
+  }
+
+  static Future<TurnState> guess(
+    TurnRef ref,
+    int round,
+    double lat,
+    double lng,
+  ) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/guess'),
+          body: jsonEncode({
+            'token': ref.token,
+            'round': round,
+            'lat': lat,
+            'lng': lng,
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    return TurnState.fromJson(_decode(r));
+  }
+}
+
+/// Spillene på skift, man er med i, gemt på telefonen.
+class TurnStore {
+  static const _key = 'turn_games';
+
+  static Future<List<TurnRef>> all() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_key) ?? [];
+    return raw
+        .map((s) => TurnRef.fromJson(jsonDecode(s) as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<void> _save(List<TurnRef> refs) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _key,
+      refs.map((r) => jsonEncode(r.toJson())).toList(),
+    );
+  }
+
+  static Future<void> add(TurnRef ref) async {
+    final refs = (await all()).where((r) => r.code != ref.code).toList();
+    await _save([ref, ...refs]);
+  }
+
+  static Future<void> remove(String code) async {
+    await _save((await all()).where((r) => r.code != code).toList());
+  }
+}
