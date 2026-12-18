@@ -17,7 +17,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
   for (final f in files) {
-    loader.addFont(Future.value(ByteData.sublistView(File(f).readAsBytesSync())));
+    loader.addFont(
+      Future.value(ByteData.sublistView(File(f).readAsBytesSync())),
+    );
   }
   await loader.load();
 }
@@ -25,34 +27,51 @@ Future<void> _font(String family, List<String> files) async {
 void main() {
   setUpAll(() async {
     await _font('Bricolage', [
-      for (final w in ['400Regular', '500Medium', '600SemiBold', '700Bold', '800ExtraBold'])
+      for (final w in [
+        '400Regular',
+        '500Medium',
+        '600SemiBold',
+        '700Bold',
+        '800ExtraBold',
+      ])
         'assets/fonts/BricolageGrotesque_$w.ttf',
     ]);
     final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '/tmp/flutter';
-    await _font('MaterialIcons', ['$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
+    await _font('MaterialIcons', [
+      '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    ]);
   });
 
   for (final (label, prefs) in [
     ('home_ny', <String, Object>{}),
-    ('home_valgt', <String, Object>{
-      'name': 'Rasmus',
-      'region': 'custom',
-      'rounds': 3,
-      'seconds': 0,
-      'areas': '[{"id":"k0157","n":"Gentofte Kommune"}]',
-    }),
+    (
+      'home_valgt',
+      <String, Object>{
+        'name': 'Rasmus',
+        'region': 'custom',
+        'rounds': 3,
+        'seconds': 0,
+        'areas': '[{"id":"k0157","n":"Gentofte Kommune"}]',
+      },
+    ),
   ]) {
     testWidgets('forside $label', (tester) async {
       SharedPreferences.setMockInitialValues(prefs);
       tester.view.physicalSize = const Size(1170, 2532);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const GeoGaetApp());
+      await tester.pumpWidget(const PlonkarooApp());
       await tester.pumpAndSettle();
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$label.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('out/$label.png'),
+      );
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
       await tester.pumpAndSettle();
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${label}_scroll.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('out/${label}_scroll.png'),
+      );
     });
   }
 
@@ -69,11 +88,21 @@ void main() {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: buildTheme(),
-      home: const AreaPickerScreen(initial: [Area('k0157', 'Gentofte Kommune'), Area('p2870', '2870 Dyssegård')]),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const AreaPickerScreen(
+          initial: [
+            Area('k0157', 'Gentofte Kommune'),
+            Area('p2870', '2870 Dyssegård'),
+          ],
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/picker.png'));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('out/picker.png'),
+    );
   });
 }

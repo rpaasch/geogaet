@@ -12,9 +12,9 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const GeoGaetApp());
+      await tester.pumpWidget(const PlonkarooApp());
       await tester.pumpAndSettle();
-      expect(find.text('GeoGæt'), findsOneWidget);
+      expect(find.text('Plonkaroo'), findsOneWidget);
       expect(find.text('Danmark'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Spil alene'),

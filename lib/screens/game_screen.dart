@@ -7,6 +7,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../config.dart';
 import '../game_client.dart';
+import '../mascot.dart';
 import '../street_view.dart';
 
 /// Ét spil fra lobby til slutstilling. Skærmen skifter efter serverens fase.
@@ -68,7 +69,8 @@ class _GameScreenState extends State<GameScreen> {
             Phase.matchmaking => _Matchmaking(client: c),
             Phase.lobby => _Lobby(client: c),
             Phase.loading => const _Waiting(
-              text: 'Finder steder rundt omkring …',
+              text: 'Plonk hopper rundt og finder steder …',
+              mascot: true,
             ),
             Phase.round => _Round(client: c),
             Phase.result => _Result(client: c),
@@ -86,8 +88,9 @@ class _GameScreenState extends State<GameScreen> {
 // ---------------------------------------------------------------- små skærme
 
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.text});
+  const _Waiting({required this.text, this.mascot = false});
   final String text;
+  final bool mascot;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +100,9 @@ class _Waiting extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            mascot
+                ? const BouncingMascot(size: 110)
+                : const CircularProgressIndicator(),
             const SizedBox(height: 16),
             Text(text, style: Theme.of(context).textTheme.titleMedium),
           ],
@@ -121,7 +126,7 @@ class _Error extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48),
+              const Mascot(size: 90, squash: 1),
               const SizedBox(height: 16),
               Text(
                 message,
@@ -156,7 +161,7 @@ class _Matchmaking extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(),
+              const BouncingMascot(size: 110),
               const SizedBox(height: 24),
               Text(
                 others == 0
@@ -650,6 +655,8 @@ class _Final extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const Center(child: BouncingMascot(size: 100)),
+          const SizedBox(height: 16),
           for (var i = 0; i < client.standings.length; i++)
             Card(
               color: client.standings[i].playerId == client.playerId

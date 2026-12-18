@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../areas.dart';
 import '../config.dart';
 import '../game_client.dart';
+import '../mascot.dart';
 import '../theme.dart';
 import 'area_picker_screen.dart';
 import 'game_screen.dart';
@@ -222,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       alignment: Alignment.centerLeft,
                       child: _NameChip(name: name, onTap: _editName),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 4),
                     const _Wordmark(),
                     const SizedBox(height: 6),
                     const Text(
@@ -364,27 +365,34 @@ class _Wordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    // Plonk står og hopper oven på navnet.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'GeoGæt',
-              style: TextStyle(
-                fontSize: 68,
-                height: 0.95,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -2.5,
-                color: Kort.ink,
-              ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Transform.translate(
+              offset: const Offset(0, 14),
+              child: const Mascot(size: 118),
             ),
           ),
         ),
-        SizedBox(width: 6),
-        Padding(padding: EdgeInsets.only(bottom: 10), child: PinIcon(size: 46)),
+        const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Plonkaroo',
+            style: TextStyle(
+              fontSize: 68,
+              height: 0.95,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -2.5,
+              color: Kort.ink,
+            ),
+          ),
+        ),
       ],
     );
   }

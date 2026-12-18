@@ -1,6 +1,8 @@
-# GeoGæt 🌍
+# Plonkaroo
 
-Gæt hvor i verden du står, ud fra Google Street View: alene, med venner via en spilkode eller mod tilfældige modspillere.
+<img src="assets/icon/plonkaroo_1024.png" width="128" alt="Plonk, Plonkaroos maskot">
+
+Plonkaroo er et spil, hvor du gætter, hvor i verden du står, ud fra Google Street View: alene, med venner via en spilkode eller mod tilfældige modspillere.
 
 - **Regioner:** Danmark, UK, Europa og hele verden
 - **5 runder á 90 sekunder.** Jo tættere dit gæt er på, jo flere point (max 5.000 pr. runde)
@@ -52,3 +54,10 @@ Server → klient: `welcome`, `room`, `loading`, `round {panoId,…}`, `guessed`
 `server/data/areas/` indeholder forenklede grænser for kommuner og postnumre (bygget med `server/scripts/build_areas.py`).
 Kilder: kommunegrænser fra DAGI og postnumre (uden havområder) fra DAWA, begge © Klimadatastyrelsen, CC BY 4.0
 – via [blackplague/geojson-danish-municipalities](https://github.com/blackplague/geojson-danish-municipalities) og [mortenscheel/postnumre-geojson-clipped](https://github.com/mortenscheel/postnumre-geojson-clipped).
+
+
+## Maskotten
+
+Plonk er en kortnål, der er halvt kænguru, og er tegnet i kode (`lib/mascot.dart`). App-ikonet renderes med `flutter test --update-goldens --tags screens --run-skipped test/screens/icon_render_test.dart`.
+
+Lavet af rpaasch.

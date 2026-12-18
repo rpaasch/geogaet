@@ -8,16 +8,16 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await provideIosApiKey(Config.mapsApiKey);
-  runApp(const GeoGaetApp());
+  runApp(const PlonkarooApp());
 }
 
-class GeoGaetApp extends StatelessWidget {
-  const GeoGaetApp({super.key});
+class PlonkarooApp extends StatelessWidget {
+  const PlonkarooApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'GeoGæt',
+      title: 'Plonkaroo',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: const HomeScreen(),

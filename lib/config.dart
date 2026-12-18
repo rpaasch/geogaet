@@ -1,6 +1,6 @@
 /// Byggekonfiguration. Værdierne sættes med --dart-define i GitHub Actions.
 class Config {
-  /// Adressen på GeoGæt-serveren (Cloudflare Worker), fx https://geogaet.xxx.workers.dev
+  /// Adressen på Plonkaroo-serveren (Cloudflare Worker), fx https://geogaet.xxx.workers.dev
   static const serverUrl = String.fromEnvironment(
     'GAME_SERVER',
     defaultValue: 'https://geogaet.78fvr47qyz.workers.dev',
