@@ -128,7 +128,10 @@ jobs:
           --build-number=${{ github.run_number }}
           --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY_IOS || secrets.MAPS_API_KEY }}
 
-      - name: Arkivér (automatisk signering via App Store Connect)
+      # Arkivet bygges usigneret. Signeringen sker først ved upload, hvor Xcode bruger
+      # Apples skyadministrerede distributionscertifikat. Så oprettes der ikke et nyt
+      # udviklercertifikat på hver frisk GitHub-maskine (Apple har et loft over antallet).
+      - name: Arkivér (usigneret)
         if: env.ASC_KEY_ID != ''
         working-directory: ios
         run: |
@@ -138,12 +141,10 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/GeoGaet.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             | tail -40
           test -d "$RUNNER_TEMP/GeoGaet.xcarchive"
 
