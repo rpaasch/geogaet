@@ -187,6 +187,8 @@ class TurnApi {
     required String region,
     required List<String> areas,
     required int rounds,
+    Map<String, String>? user,
+    List<String> friends = const [],
   }) async {
     final r = await http
         .post(
@@ -197,6 +199,10 @@ class TurnApi {
             if (region == 'custom') 'areas': areas,
             'rounds': rounds,
             'seconds': 0,
+            if (user != null && friends.isNotEmpty) ...{
+              'user': user,
+              'friends': friends,
+            },
           }),
         )
         .timeout(const Duration(seconds: 40));
@@ -282,5 +288,16 @@ class TurnStore {
 
   static Future<void> remove(String code) async {
     await _save((await all()).where((r) => r.code != code).toList());
+    // Huskes, så spillet ikke dukker op igen fra vennelisten.
+    final prefs = await SharedPreferences.getInstance();
+    final h = prefs.getStringList('turn_hidden') ?? [];
+    if (!h.contains(code)) {
+      await prefs.setStringList('turn_hidden', [...h, code]);
+    }
+  }
+
+  static Future<List<String>> hidden() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList('turn_hidden') ?? [];
   }
 }

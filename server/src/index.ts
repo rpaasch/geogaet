@@ -13,6 +13,7 @@ export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   LOBBY: DurableObjectNamespace<Lobby>;
   TURN: DurableObjectNamespace<Turn>;
+  USER: DurableObjectNamespace<User>;
   MAPS_API_KEY: string;
 }
 
@@ -446,15 +447,83 @@ export default {
 
     // ---- spil på skift (hver sin telefon, hver sin tur)
     if (url.pathname === "/api/turns" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { name?: string };
+      const body = (await request.json().catch(() => ({}))) as {
+        name?: string;
+        user?: { id?: string; secret?: string };
+        friends?: unknown;
+      };
       const built = await buildGameConfig(body);
       if ("error" in built) return json({ error: built.error }, 400);
+
+      // Venner, der skal med fra start. De får spillet på deres liste uden kode.
+      let invited: { id: string; name: string }[] = [];
+      if (Array.isArray(body.friends) && body.friends.length > 0) {
+        const uid = String(body.user?.id ?? "");
+        if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt bruger." }, 400);
+        const me = await env.USER.get(env.USER.idFromName(uid)).profile(String(body.user?.secret ?? ""));
+        if ("error" in me) return json(me, 400);
+        const ids = [...new Set(body.friends.map(String))].slice(0, MAX_PLAYERS - 1);
+        invited = me.friends.filter((f) => ids.includes(f.id));
+        if (invited.length !== ids.length) return json({ error: "Kun venner kan inviteres." }, 400);
+      }
+
       for (let i = 0; i < 5; i++) {
         const code = newCode(6);
-        const res = await env.TURN.get(env.TURN.idFromName(code)).create({ ...built, code }, cleanName(body.name ?? null));
-        if (res) return json(res, "error" in res ? 400 : 200);
+        const res = await env.TURN.get(env.TURN.idFromName(code)).create(
+          { ...built, code },
+          cleanName(body.name ?? null),
+          invited.map((f) => f.name),
+        );
+        if (!res) continue;
+        if ("error" in res) return json(res, 400);
+        const { others, ...mine } = res;
+        await Promise.all(
+          invited.map((f, k) =>
+            env.USER.get(env.USER.idFromName(f.id)).addGame({ code, playerId: others[k].playerId, token: others[k].token }),
+          ),
+        );
+        return json(mine);
       }
       return json({ error: "Kunne ikke oprette spillet." }, 500);
+    }
+
+    // ---- brugere og venner
+    if (url.pathname === "/api/users" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { name?: string };
+      for (let i = 0; i < 5; i++) {
+        const id = newCode(7);
+        const res = await env.USER.get(env.USER.idFromName(id)).init(id, cleanName(body.name ?? null));
+        if (res) return json(res);
+      }
+      return json({ error: "Kunne ikke oprette bruger." }, 500);
+    }
+    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend)$/);
+    if (userMatch && request.method === "POST") {
+      const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const secret = String(body.secret ?? "");
+      if (userMatch[2] === "me") {
+        return json(await stub.profile(secret, typeof body.name === "string" ? cleanName(body.name) : undefined));
+      }
+      if (userMatch[2] === "friends") {
+        const code = String(body.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (code.length !== 7) return json({ error: "En vennekode har 7 tegn." });
+        if (code === userMatch[1].toUpperCase()) return json({ error: "Det er din egen kode." });
+        const friend = env.USER.get(env.USER.idFromName(code));
+        const fname = await friend.publicName();
+        if (fname === null) return json({ error: "Ingen med den vennekode." });
+        const res = await stub.addFriend(secret, code);
+        if ("error" in res) return json(res);
+        await friend.linkFriend(userMatch[1].toUpperCase());
+        return json(await stub.profile(secret));
+      }
+      if (userMatch[2] === "unfriend") {
+        const fid = String(body.friendId ?? "");
+        const res = await stub.removeFriend(secret, fid);
+        if ("error" in res) return json(res);
+        if (/^[A-Z0-9]{7}$/.test(fid)) await env.USER.get(env.USER.idFromName(fid)).unlinkFriend(userMatch[1].toUpperCase());
+        return json(await stub.profile(secret));
+      }
     }
     const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess)?$/);
     if (turnMatch) {
@@ -1006,7 +1075,7 @@ export class Turn extends DurableObject<Env> {
     return g.locations.length;
   }
 
-  async create(cfg: GameConfig & { code: string }, name: string) {
+  async create(cfg: GameConfig & { code: string }, name: string, otherNames: string[] = []) {
     if (await this.load()) return null; // koden er optaget
     let region: Region;
     let budget = 45;
@@ -1020,16 +1089,22 @@ export class Turn extends DurableObject<Env> {
     if (locations.length === 0) return { error: "Kunne ikke finde Street View-steder. Prøv igen." };
     const { code, ...rest } = cfg;
     const me: TurnPlayer = { id: "1", name, token: newToken() };
+    const others: TurnPlayer[] = otherNames.map((n, i) => ({ id: String(i + 2), name: n, token: newToken() }));
     this.game = {
       code,
       cfg: rest,
       locations,
-      players: [me],
+      players: [me, ...others],
       guesses: locations.map(() => ({})),
       updated: Date.now(),
     };
     await this.save();
-    return { code, playerId: me.id, token: me.token };
+    return {
+      code,
+      playerId: me.id,
+      token: me.token,
+      others: others.map((o) => ({ playerId: o.id, token: o.token })),
+    };
   }
 
   async join(name: string) {
@@ -1118,4 +1193,98 @@ export class Turn extends DurableObject<Env> {
 
 function resolveName(g: TurnGame): string {
   return g.cfg.regionName ?? REGIONS[g.cfg.region]?.name ?? "";
+}
+
+// ---------------------------------------------------------------- brugere og venner
+
+interface UserData {
+  id: string;
+  secret: string;
+  name: string;
+  friends: string[];
+  games: { code: string; playerId: string; token: string }[]; // spil, andre har inviteret til
+}
+
+/// Én spiller med en fast vennekode (= id). Vennerne gemmes begge veje.
+export class User extends DurableObject<Env> {
+  private data: UserData | null = null;
+
+  private async load(): Promise<UserData | null> {
+    if (!this.data) this.data = (await this.ctx.storage.get<UserData>("user")) ?? null;
+    return this.data;
+  }
+
+  private async save() {
+    await this.ctx.storage.put("user", this.data!);
+  }
+
+  private async auth(secret: string): Promise<UserData | null> {
+    const d = await this.load();
+    return d && secret && d.secret === secret ? d : null;
+  }
+
+  async init(id: string, name: string) {
+    if (await this.load()) return null;
+    this.data = { id, secret: newToken(), name, friends: [], games: [] };
+    await this.save();
+    return { id, secret: this.data.secret };
+  }
+
+  async publicName(): Promise<string | null> {
+    return (await this.load())?.name ?? null;
+  }
+
+  async profile(secret: string, newName?: string) {
+    const d = await this.auth(secret);
+    if (!d) return { error: "Ukendt bruger." } as const;
+    if (newName && newName !== d.name) {
+      d.name = newName;
+      await this.save();
+    }
+    const friends = await Promise.all(
+      d.friends.map(async (id) => ({
+        id,
+        name: (await this.env.USER.get(this.env.USER.idFromName(id)).publicName()) ?? "?",
+      })),
+    );
+    return { id: d.id, name: d.name, friends, games: d.games };
+  }
+
+  async addFriend(secret: string, friendId: string) {
+    const d = await this.auth(secret);
+    if (!d) return { error: "Ukendt bruger." };
+    if (d.friends.length >= 100) return { error: "Du har allerede mange venner!" };
+    if (!d.friends.includes(friendId)) d.friends.push(friendId);
+    await this.save();
+    return { ok: true };
+  }
+
+  async removeFriend(secret: string, friendId: string) {
+    const d = await this.auth(secret);
+    if (!d) return { error: "Ukendt bruger." };
+    d.friends = d.friends.filter((f) => f !== friendId);
+    await this.save();
+    return { ok: true };
+  }
+
+  async linkFriend(friendId: string) {
+    const d = await this.load();
+    if (!d || d.friends.includes(friendId)) return;
+    d.friends.push(friendId);
+    await this.save();
+  }
+
+  async unlinkFriend(friendId: string) {
+    const d = await this.load();
+    if (!d) return;
+    d.friends = d.friends.filter((f) => f !== friendId);
+    await this.save();
+  }
+
+  async addGame(ref: { code: string; playerId: string; token: string }) {
+    const d = await this.load();
+    if (!d) return;
+    d.games = [ref, ...d.games.filter((g) => g.code !== ref.code)].slice(0, 50);
+    await this.save();
+  }
 }

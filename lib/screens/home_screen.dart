@@ -8,6 +8,8 @@ import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
 import '../turns.dart';
+import '../friends.dart';
+import 'friends_screen.dart';
 import 'area_picker_screen.dart';
 import 'game_screen.dart';
 
@@ -38,7 +40,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _loadTurns();
   }
 
+  Future<void> _openFriends() async {
+    if (_name.text.trim().isEmpty) {
+      await _editName();
+      if (_name.text.trim().isEmpty || !mounted) return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => FriendsScreen(name: _name.text.trim())),
+    );
+    _loadTurns();
+  }
+
   Future<void> _loadTurns() async {
+    // Spil, som venner har startet med en, hentes ind på listen.
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('user_id') != null) {
+      try {
+        await FriendsApi.syncGames(await FriendsApi.profile(_name.text.trim()));
+      } catch (_) {}
+    }
     final refs = await TurnStore.all();
     final states = await Future.wait(
       refs.map((r) async {
@@ -83,6 +103,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final c = await _client();
     if (c == null || !mounted) return;
     c.dispose();
+
+    // Har man venner, vælger man dem her. Ellers bliver det et spil med kode.
+    var friends = <String>[];
+    Map<String, String>? user;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('user_id') != null) {
+      try {
+        final p = await FriendsApi.profile(_name.text.trim());
+        if (p.friends.isNotEmpty && mounted) {
+          final picked = await showModalBottomSheet<List<String>>(
+            context: context,
+            backgroundColor: Kort.paper,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (_) => _FriendPicker(friends: p.friends),
+          );
+          if (picked == null) return;
+          friends = picked;
+          user = await FriendsApi.credentials(_name.text.trim());
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -103,6 +146,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         region: _region,
         areas: _areas.map((a) => a.id).toList(),
         rounds: _rounds,
+        user: user,
+        friends: friends,
       );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -254,6 +299,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('name', name.trim());
     setState(() => _name.text = name.trim());
+    // Vennerne skal se det nye navn.
+    if (prefs.getString('user_id') != null) {
+      FriendsApi.profile(name.trim(), updateName: true).ignore();
+    }
   }
 
   Future<void> _pickAreas() async {
@@ -374,9 +423,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _NameChip(name: name, onTap: _editName),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: _NameChip(name: name, onTap: _editName),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _openFriends,
+                          icon: const Icon(Icons.people_alt_rounded),
+                          label: const Text('Venner'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     const _Wordmark(),
@@ -611,12 +672,16 @@ class _NameChip extends StatelessWidget {
                       ),
               ),
               const SizedBox(width: 8),
-              Text(
-                empty ? 'Skriv dit navn' : 'Hej, $name',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: empty ? Colors.white : Kort.ink,
+              Flexible(
+                child: Text(
+                  empty ? 'Skriv dit navn' : 'Hej, $name',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: empty ? Colors.white : Kort.ink,
+                  ),
                 ),
               ),
             ],
@@ -975,6 +1040,90 @@ class _TurnTile extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Vælg hvilke venner, der skal med i et spil på skift.
+class _FriendPicker extends StatefulWidget {
+  const _FriendPicker({required this.friends});
+  final List<Friend> friends;
+
+  @override
+  State<_FriendPicker> createState() => _FriendPickerState();
+}
+
+class _FriendPickerState extends State<_FriendPicker> {
+  final _picked = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Hvem skal med?',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Kort.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final f in widget.friends)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _picked.contains(f.id),
+                        onChanged: (v) => setState(
+                          () => v == true
+                              ? _picked.add(f.id)
+                              : _picked.remove(f.id),
+                        ),
+                        title: Text(
+                          f.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Kort.ink,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: _picked.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, _picked.toList()),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                ),
+                child: Text(
+                  _picked.isEmpty
+                      ? 'Vælg mindst én ven'
+                      : 'Start spil med ${_picked.length == 1 ? widget.friends.firstWhere((f) => _picked.contains(f.id)).name : '${_picked.length} venner'}',
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, <String>[]),
+                child: const Text('Start med en kode i stedet'),
+              ),
+            ],
           ),
         ),
       ),

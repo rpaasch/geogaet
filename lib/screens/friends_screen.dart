@@ -1,0 +1,258 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../friends.dart';
+import '../mascot.dart';
+import '../theme.dart';
+
+/// Ens venner: egen vennekode, tilføj med en vens kode, fjern venner.
+class FriendsScreen extends StatefulWidget {
+  const FriendsScreen({super.key, required this.name});
+  final String name;
+
+  @override
+  State<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends State<FriendsScreen> {
+  Profile? _p;
+  String? _error;
+  bool _busy = false;
+  final _code = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await FriendsApi.profile(widget.name, updateName: true);
+      if (mounted) setState(() => _p = p);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _add() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      final before = _p?.friends.length ?? 0;
+      final p = await FriendsApi.addFriend(widget.name, code);
+      if (!mounted) return;
+      setState(() => _p = p);
+      _code.clear();
+      if (p.friends.length > before) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${p.friends.last.name} er nu din ven')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _remove(Friend f) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Fjern ${f.name}?'),
+        content: const Text('I forsvinder fra hinandens venneliste.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Behold'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Fjern'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final p = await FriendsApi.removeFriend(widget.name, f.id);
+      if (mounted) setState(() => _p = p);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _p;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Venner')),
+      body: p == null
+          ? Center(
+              child: _error == null
+                  ? const BouncingMascot(size: 100)
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Mascot(size: 100, sad: 1),
+                          const SizedBox(height: 12),
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () {
+                              setState(() => _error = null);
+                              _load();
+                            },
+                            child: const Text('Prøv igen'),
+                          ),
+                        ],
+                      ),
+                    ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Kort.ink,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Din vennekode',
+                        style: TextStyle(color: Kort.paper, fontSize: 15),
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        p.id,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 38,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 6,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Giv den til en ven. Når den er tastet ind, '
+                        'er I venner begge veje.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Kort.paper),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: p.id));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Vennekoden er kopieret'),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.copy_rounded, color: Kort.paper),
+                        label: const Text(
+                          'Kopiér',
+                          style: TextStyle(color: Kort.paper),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Kort.paper),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Tilføj en ven',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Kort.ink,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _code,
+                        textCapitalization: TextCapitalization.characters,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp('[A-Za-z0-9]'),
+                          ),
+                          LengthLimitingTextInputFormatter(7),
+                        ],
+                        style: const TextStyle(fontSize: 22, letterSpacing: 4),
+                        decoration: const InputDecoration(
+                          hintText: 'Vennens kode',
+                        ),
+                        onSubmitted: (_) => _add(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: _busy ? null : _add,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(96, 56),
+                      ),
+                      child: const Text('Tilføj'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  p.friends.isEmpty ? 'Ingen venner endnu' : 'Dine venner',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Kort.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (p.friends.isEmpty)
+                  const Text(
+                    'Når I er venner, kan du starte et spil på skift med dem '
+                    'direkte – uden at sende en kode.',
+                    style: TextStyle(color: Kort.inkSoft),
+                  ),
+                for (final f in p.friends)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: Kort.land,
+                      foregroundColor: Kort.ink,
+                      child: Text(f.name.characters.first.toUpperCase()),
+                    ),
+                    title: Text(
+                      f.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Kort.ink,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Fjern ${f.name}',
+                      icon: const Icon(Icons.person_remove_outlined),
+                      onPressed: () => _remove(f),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
