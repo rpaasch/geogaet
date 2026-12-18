@@ -1,0 +1,19 @@
+name: Ryd op i certifikater
+
+on:
+  push:
+    branches: [main]
+    paths: ["ops/cleanup-certs.mode", "ops/cleanup_certs.py"]
+  workflow_dispatch:
+
+jobs:
+  certs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install pyjwt cryptography requests
+      - run: python ops/cleanup_certs.py
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
