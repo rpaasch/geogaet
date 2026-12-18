@@ -9,6 +9,7 @@ import '../config.dart';
 import '../game_client.dart';
 import '../mascot.dart';
 import '../street_view.dart';
+import '../theme.dart';
 
 /// Ét spil fra lobby til slutstilling. Skærmen skifter efter serverens fase.
 class GameScreen extends StatefulWidget {
@@ -490,14 +491,58 @@ class _GuessMapState extends State<_GuessMap> {
 
 // ---------------------------------------------------------------- resultat
 
-class _Result extends StatelessWidget {
+/// Roligt kort til resultatet: ingen butikker, kirker og busstoppesteder.
+const _resultMapStyle =
+    '[{"featureType":"poi","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"landscape","stylers":[{"color":"#eef0e6"}]},'
+    '{"featureType":"water","stylers":[{"color":"#9cc9dd"}]}]';
+
+/// Plonks replik efter, hvor godt runden gik.
+(String, bool) _reaction(int points, bool guessed) {
+  if (!guessed) return ('Tiden løb ud …', false);
+  if (points >= 4800) return ('PLONK! Lige i plet!', true);
+  if (points >= 4000) return ('Wow, tæt på!', true);
+  if (points >= 2500) return ('Ikke dårligt!', true);
+  if (points >= 1000) return ('Varmt … men ikke helt', false);
+  if (points >= 200) return ('Hov, det var langt væk', false);
+  return ('Øv! Helt ude i skoven', false);
+}
+
+class _Result extends StatefulWidget {
   const _Result({required this.client});
   final GameClient client;
 
   @override
+  State<_Result> createState() => _ResultState();
+}
+
+class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
+  late final AnimationController _count = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..forward();
+
+  GameClient get client => widget.client;
+
+  @override
+  void dispose() {
+    _count.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final truth = LatLng(client.truthLat!, client.truthLng!);
+    final mine = client.results
+        .where((g) => g.playerId == client.playerId)
+        .firstOrNull;
+    final myPoints = mine?.points ?? 0;
+    final guessed = mine?.km != null;
+    final (line, happy) = _reaction(myPoints, guessed);
+    final multi = client.results.length > 1;
+
     final markers = <Marker>{
       Marker(
         markerId: const MarkerId('truth'),
@@ -512,13 +557,13 @@ class _Result extends StatelessWidget {
       if (g.lat == null || g.lng == null) continue;
       final pos = LatLng(g.lat!, g.lng!);
       points.add(pos);
-      final mine = g.playerId == client.playerId;
+      final me = g.playerId == client.playerId;
       markers.add(
         Marker(
           markerId: MarkerId('g${g.playerId}'),
           position: pos,
           icon: BitmapDescriptor.defaultMarkerWithHue(
-            mine ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueRed,
+            me ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure,
           ),
           infoWindow: InfoWindow(title: g.name),
         ),
@@ -527,94 +572,447 @@ class _Result extends StatelessWidget {
         Polyline(
           polylineId: PolylineId('l${g.playerId}'),
           points: [pos, truth],
-          width: 3,
-          color: mine ? Colors.blue : Colors.redAccent,
-          patterns: [PatternItem.dash(12), PatternItem.gap(8)],
+          width: 4,
+          color: me ? Kort.pin : Kort.ink.withValues(alpha: 0.6),
+          patterns: [PatternItem.dash(14), PatternItem.gap(8)],
         ),
       );
     }
 
+    final reduce = MediaQuery.of(context).disableAnimations;
+
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text('Runde ${client.roundIndex + 1}/${client.roundTotal}'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: _Countdown(
-                deadline: client.nextAt!,
-                prefix: client.lastRound ? 'Slutstilling om ' : 'Næste om ',
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            flex: 3,
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(target: truth, zoom: 4),
-              markers: markers,
-              polylines: lines,
-              mapToolbarEnabled: false,
-              myLocationButtonEnabled: false,
-              onMapCreated: (ctrl) async {
-                await Future<void>.delayed(const Duration(milliseconds: 400));
-                if (points.length > 1) {
-                  await ctrl.animateCamera(
-                    CameraUpdate.newLatLngBounds(_bounds(points), 60),
-                  );
-                } else {
-                  await ctrl.animateCamera(
-                    CameraUpdate.newLatLngZoom(truth, 8),
-                  );
-                }
-              },
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final g in client.results)
-                  ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: g.playerId == client.playerId
-                          ? theme.colorScheme.primaryContainer
-                          : null,
-                      child: Text(g.name.characters.first.toUpperCase()),
-                    ),
-                    title: Text(
-                      g.playerId == client.playerId
-                          ? '${g.name} (dig)'
-                          : g.name,
-                    ),
-                    subtitle: Text(
-                      g.km == null ? 'Nåede ikke at gætte' : _formatKm(g.km!),
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '+${g.points}',
-                          style: theme.textTheme.titleMedium,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Runde ${client.roundIndex + 1} af ${client.roundTotal}',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Kort.ink,
                         ),
-                        Text(
-                          '${g.total} i alt',
-                          style: theme.textTheme.bodySmall,
+                      ),
+                      const Spacer(),
+                      _RoundDots(
+                        done: client.roundIndex + 1,
+                        total: client.roundTotal,
+                      ),
+                    ],
+                  ),
+                ),
+                // Kortet i en ramme.
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Kort.ink, width: 2),
                         ),
-                      ],
+                        child: GoogleMap(
+                          initialCameraPosition: CameraPosition(
+                            target: truth,
+                            zoom: 4,
+                          ),
+                          style: _resultMapStyle,
+                          markers: markers,
+                          polylines: lines,
+                          mapToolbarEnabled: false,
+                          myLocationButtonEnabled: false,
+                          zoomControlsEnabled: false,
+                          onMapCreated: (ctrl) async {
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 400),
+                            );
+                            if (points.length > 1) {
+                              await ctrl.animateCamera(
+                                CameraUpdate.newLatLngBounds(
+                                  _bounds(points),
+                                  70,
+                                ),
+                              );
+                            } else {
+                              await ctrl.animateCamera(
+                                CameraUpdate.newLatLngZoom(truth, 8),
+                              );
+                            }
+                          },
+                        ),
+                      ),
                     ),
                   ),
+                ),
+                // Resultatet med Plonks reaktion.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: happy && !reduce
+                            ? const BouncingMascot(size: 80)
+                            : const Mascot(size: 80, squash: 0.6),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _SpeechBubble(text: line),
+                            const SizedBox(height: 6),
+                            AnimatedBuilder(
+                              animation: _count,
+                              builder: (context, _) {
+                                final t = Curves.easeOutCubic.transform(
+                                  _count.value,
+                                );
+                                return Text(
+                                  '+${(myPoints * t).round()}',
+                                  style: const TextStyle(
+                                    fontSize: 52,
+                                    height: 1,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1.5,
+                                    color: Kort.pin,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              guessed
+                                  ? '${_formatKm(mine!.km!).replaceFirst(' væk', '')} fra stedet'
+                                  : 'Intet gæt',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                color: Kort.inkSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: AnimatedBuilder(
+                    animation: _count,
+                    builder: (context, _) => _ScoreBar(
+                      value:
+                          myPoints /
+                          5000 *
+                          Curves.easeOutCubic.transform(_count.value),
+                    ),
+                  ),
+                ),
+                if (multi)
+                  Expanded(
+                    flex: 3,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      children: [
+                        for (var i = 0; i < client.results.length; i++)
+                          _StandingRow(
+                            rank: i + 1,
+                            name: client.results[i].name,
+                            detail: client.results[i].km == null
+                                ? 'Nåede ikke at gætte'
+                                : _formatKm(client.results[i].km!),
+                            points: '+${client.results[i].points}',
+                            total: client.results[i].total,
+                            me: client.results[i].playerId == client.playerId,
+                          ),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    child: Text(
+                      '${mine?.total ?? 0} point i alt',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Kort.ink,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                _NextBar(until: client.nextAt!, last: client.lastRound),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeechBubble extends StatelessWidget {
+  const _SpeechBubble({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(14),
+          topRight: Radius.circular(14),
+          bottomRight: Radius.circular(14),
+          bottomLeft: Radius.circular(3),
+        ),
+        border: Border.all(color: Kort.ink, width: 1.5),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: Kort.ink,
+        ),
+      ),
+    );
+  }
+}
+
+class _ScoreBar extends StatelessWidget {
+  const _ScoreBar({required this.value});
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 14,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: Kort.ink, width: 1.5),
+          ),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: value.clamp(0.0, 1.0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Kort.pin,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('0', style: TextStyle(fontSize: 12, color: Kort.inkSoft)),
+            Text('5000', style: TextStyle(fontSize: 12, color: Kort.inkSoft)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RoundDots extends StatelessWidget {
+  const _RoundDots({required this.done, required this.total});
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < total; i++)
+          Container(
+            width: 10,
+            height: 10,
+            margin: const EdgeInsets.only(left: 5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < done ? Kort.ink : Colors.transparent,
+              border: Border.all(color: Kort.ink, width: 1.5),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _StandingRow extends StatelessWidget {
+  const _StandingRow({
+    required this.rank,
+    required this.name,
+    required this.detail,
+    required this.points,
+    required this.total,
+    required this.me,
+  });
+
+  final int rank;
+  final String name;
+  final String detail;
+  final String points;
+  final int total;
+  final bool me;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: me ? Kort.ink : Colors.white.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: me ? Kort.ink : Kort.ink.withValues(alpha: 0.15),
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(
+              '$rank',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: me ? Kort.paper : Kort.ink,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  me ? '$name (dig)' : name,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: me ? Kort.paper : Kort.ink,
+                  ),
+                ),
+                Text(
+                  detail,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: me ? Kort.land : Kort.inkSoft,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                points,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: me ? Kort.paper : Kort.pin,
+                ),
+              ),
+              Text(
+                '$total i alt',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: me ? Kort.land : Kort.inkSoft,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Tynd bjælke i bunden, der løber ud, indtil næste runde starter.
+class _NextBar extends StatefulWidget {
+  const _NextBar({required this.until, required this.last});
+  final DateTime until;
+  final bool last;
+
+  @override
+  State<_NextBar> createState() => _NextBarState();
+}
+
+class _NextBarState extends State<_NextBar>
+    with SingleTickerProviderStateMixin {
+  late final Duration _total = widget.until.difference(DateTime.now());
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _total.isNegative ? Duration.zero : _total,
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final left = (_total.inMilliseconds * (1 - _c.value) / 1000).ceil();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.last
+                    ? 'Slutstilling om $left s'
+                    : 'Næste runde om $left s',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Kort.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: 1 - _c.value,
+                  minHeight: 5,
+                  backgroundColor: Kort.ink.withValues(alpha: 0.1),
+                  color: Kort.ink,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -717,9 +1115,8 @@ class _Chip extends StatelessWidget {
 }
 
 class _Countdown extends StatefulWidget {
-  const _Countdown({required this.deadline, this.prefix = ''});
+  const _Countdown({required this.deadline});
   final DateTime deadline;
-  final String prefix;
 
   @override
   State<_Countdown> createState() => _CountdownState();
@@ -749,7 +1146,6 @@ class _CountdownState extends State<_Countdown> {
       0,
       widget.deadline.difference(DateTime.now()).inSeconds,
     );
-    if (widget.prefix.isNotEmpty) return Text('${widget.prefix}$left s');
     return _Chip(text: '⏱ $left s');
   }
 }
