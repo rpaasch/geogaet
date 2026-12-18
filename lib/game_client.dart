@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -153,7 +155,7 @@ class GameClient extends ChangeNotifier {
       if (res.statusCode == 400) {
         final err =
             (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error'] as String?;
-        _fail(err ?? 'Ugyldige indstillinger.');
+        _fail(err ?? tr('Ugyldige indstillinger.'));
         return;
       }
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
@@ -161,7 +163,7 @@ class GameClient extends ChangeNotifier {
           (jsonDecode(res.body) as Map<String, dynamic>)['code'] as String;
       joinRoom(code);
     } catch (e) {
-      _fail('Kunne ikke kontakte serveren. Tjek din forbindelse.');
+      _fail(tr('Kunne ikke kontakte serveren. Tjek din forbindelse.'));
     }
   }
 
@@ -190,7 +192,7 @@ class GameClient extends ChangeNotifier {
       switch (msg['type']) {
         case 'queue':
           waiting = msg['waiting'] as int;
-          regionName = msg['region'] as String? ?? regionName;
+          regionName = trRegion(msg['region'] as String? ?? regionName);
           _notify();
         case 'matched':
           joinRoom(msg['code'] as String);
@@ -231,7 +233,7 @@ class GameClient extends ChangeNotifier {
         code = msg['code'] as String;
         hostId = msg['hostId'] as String?;
         regionId = msg['region'] as String;
-        regionName = msg['regionName'] as String;
+        regionName = trRegion(msg['regionName'] as String);
         quick = msg['quick'] as bool;
         rounds = msg['rounds'] as int;
         seconds = msg['seconds'] as int? ?? 90;
@@ -323,7 +325,7 @@ class GameClient extends ChangeNotifier {
             .toList();
         _close();
       case 'error':
-        _fail(msg['message'] as String? ?? 'Der skete en fejl.');
+        _fail(msg['message'] as String? ?? tr('Der skete en fejl.'));
         return;
     }
     _notify();
@@ -365,7 +367,7 @@ class GameClient extends ChangeNotifier {
       _reconnect();
       return;
     }
-    _fail('Forbindelsen til spillet blev afbrudt.');
+    _fail(tr('Forbindelsen til spillet blev afbrudt.'));
   }
 
   /// Kaldes, når appen kommer tilbage i forgrunden.
@@ -379,7 +381,7 @@ class GameClient extends ChangeNotifier {
     if (_disposed || !_inGame) return;
     _retryTimer?.cancel();
     if (_retries >= 6) {
-      _fail('Forbindelsen til spillet blev afbrudt.');
+      _fail(tr('Forbindelsen til spillet blev afbrudt.'));
       return;
     }
     final delay = Duration(milliseconds: _retries == 0 ? 0 : 800 * _retries);
@@ -412,7 +414,7 @@ class GameClient extends ChangeNotifier {
   }
 
   void _fail(String message) {
-    errorMessage = message;
+    errorMessage = tr(message);
     phase = Phase.error;
     _close();
     _notify();

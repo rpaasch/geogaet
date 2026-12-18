@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,9 +58,7 @@ class StreetViewPanorama extends StatelessWidget {
       );
     }
 
-    return const Center(
-      child: Text('Street View virker kun på iOS og Android.'),
-    );
+    return Center(child: Text(tr('Street View virker kun på iOS og Android.')));
   }
 }
 

@@ -1,9 +1,11 @@
+import 'package:geogaet/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geogaet/areas.dart';
 import 'package:geogaet/screens/area_picker_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  forceLanguage(danish: true);
   setUp(() {
     AreaCatalog.seed([
       const Area('k0350', 'Lejre Kommune'),

@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,7 +68,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return await TurnApi.view(r);
         } on TurnException catch (e) {
           // Spillet er udløbet på serveren – så fjerner vi det fra listen.
-          if (e.message.contains('findes ikke')) await TurnStore.remove(r.code);
+          if (e.message == tr('Spillet findes ikke længere.')) {
+            await TurnStore.remove(r.code);
+          }
           return null;
         } catch (_) {
           return null;
@@ -129,13 +133,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             BouncingMascot(size: 90),
             SizedBox(height: 12),
-            Text('Plonk finder steder …', textAlign: TextAlign.center),
+            Text(tr('Plonk finder steder …'), textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -172,8 +176,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Hvordan vil I spille?',
+              Text(
+                tr('Hvordan vil I spille?'),
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -183,17 +187,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               const SizedBox(height: 14),
               _ChoiceCard(
                 icon: Icons.swap_horiz_rounded,
-                title: 'På skift',
-                text:
-                    'Du gætter først, så er det din vens tur på samme sted. '
-                    'I spiller, når det passer jer.',
+                title: tr('På skift'),
+                text: tr(
+                  tr(
+                    'Du gætter først, så er det din vens tur på samme sted. I spiller, når det passer jer.',
+                  ),
+                ),
                 onTap: () => Navigator.pop(ctx, 'turn'),
               ),
               const SizedBox(height: 10),
               _ChoiceCard(
                 icon: Icons.bolt_rounded,
-                title: 'Samtidig',
-                text: 'I spiller samme runde på samme tid med en fælles kode.',
+                title: tr('Samtidig'),
+                text: tr(
+                  'I spiller samme runde på samme tid med en fælles kode.',
+                ),
                 onTap: () => Navigator.pop(ctx, 'live'),
               ),
             ],
@@ -273,24 +281,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Kort.paper,
-        title: const Text('Hvad hedder du?'),
+        title: Text(tr('Hvad hedder du?')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           inputFormatters: [LengthLimitingTextInputFormatter(20)],
-          decoration: const InputDecoration(hintText: 'Dit navn'),
+          decoration: InputDecoration(hintText: tr('Dit navn')),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annullér'),
+            child: Text(tr('Annullér')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
             onPressed: () => Navigator.pop(ctx, ctrl.text),
-            child: const Text('Gem'),
+            child: Text(tr('Gem')),
           ),
         ],
       ),
@@ -320,10 +328,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _random() async {
     if (_region == 'custom') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Tilfældige modspillere findes kun i Danmark, UK, Europa og Verden. '
-            'Opret et spil med venner for at spille i dine egne områder.',
+            tr(
+              tr(
+                'Tilfældige modspillere findes kun i Danmark, Storbyer, Europa og Verden. Opret et spil med venner for at spille i dine egne områder.',
+              ),
+            ),
           ),
         ),
       );
@@ -342,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Deltag med kode'),
+        title: Text(tr('Deltag med kode')),
         content: TextField(
           controller: codeCtrl,
           autofocus: true,
@@ -359,11 +370,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annullér'),
+            child: Text(tr('Annullér')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, codeCtrl.text),
-            child: const Text('Deltag'),
+            child: Text(tr('Deltag')),
           ),
         ],
       ),
@@ -424,15 +435,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                   children: [
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Flexible(
                           child: _NameChip(name: name, onTap: _editName),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         TextButton.icon(
                           onPressed: _openFriends,
                           icon: const Icon(Icons.people_alt_rounded),
-                          label: const Text('Venner'),
+                          label: Text(tr('Venner')),
                           style: TextButton.styleFrom(
                             minimumSize: const Size(0, 44),
                           ),
@@ -442,8 +454,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 4),
                     const _Wordmark(),
                     const SizedBox(height: 6),
-                    const Text(
-                      'Hvor i verden står du?',
+                    Text(
+                      tr('Hvor i verden står du?'),
                       style: TextStyle(
                         fontSize: 19,
                         color: Kort.inkSoft,
@@ -452,7 +464,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     if (_turns.isNotEmpty) ...[
                       const SizedBox(height: 24),
-                      const _Heading('Dine spil på skift'),
+                      _Heading(tr('Dine spil på skift')),
                       const SizedBox(height: 10),
                       for (final (ref, st) in _turns)
                         _TurnTile(
@@ -462,7 +474,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                     ],
                     const SizedBox(height: 28),
-                    const _Heading('Hvor vil du hen?'),
+                    _Heading(tr('Hvor vil du hen?')),
                     const SizedBox(height: 12),
                     LayoutBuilder(
                       builder: (context, c) {
@@ -487,12 +499,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 10),
                     _RegionCard(
                       title: _areas.isEmpty
-                          ? 'Egne områder'
+                          ? tr('Egne områder')
                           : AreaSelection.summary(_areas),
                       subtitle: _areas.isEmpty
-                          ? 'Vælg kommuner eller postnumre'
+                          ? tr('Vælg kommuner eller postnumre')
                           : _areas.length == 1
-                          ? 'Tryk igen for at ændre'
+                          ? tr('Tryk igen for at ændre')
                           : _areas.map((a) => a.name).join(', '),
                       selected: _region == 'custom',
                       trailing: const PinIcon(size: 30),
@@ -505,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       },
                     ),
                     const SizedBox(height: 24),
-                    const _Heading('Runder'),
+                    _Heading(tr('Runder')),
                     const SizedBox(height: 10),
                     _Segmented<int>(
                       values: const [3, 5, 10],
@@ -514,19 +526,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onSelected: (v) => setState(() => _rounds = v),
                     ),
                     const SizedBox(height: 18),
-                    const _Heading('Tid pr. runde'),
+                    _Heading(tr('Tid pr. runde')),
                     const SizedBox(height: 10),
                     _Segmented<int>(
                       values: const [0, 30, 60, 90, 120],
                       selected: _seconds,
-                      label: (v) => v == 0 ? 'Fri' : '$v s',
+                      label: (v) => v == 0 ? tr('Fri') : '$v s',
                       onSelected: (v) => setState(() => _seconds = v),
                     ),
                     const SizedBox(height: 28),
                     FilledButton.icon(
                       onPressed: _solo,
                       icon: const Icon(Icons.play_arrow_rounded, size: 28),
-                      label: const Text('Spil alene'),
+                      label: Text(tr('Spil alene')),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(60),
                       ),
@@ -537,7 +549,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         Expanded(
                           child: _ModeTile(
                             icon: Icons.group_add_rounded,
-                            label: 'Spil med venner',
+                            label: tr('Spil med venner'),
                             onTap: _invite,
                           ),
                         ),
@@ -545,7 +557,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         Expanded(
                           child: _ModeTile(
                             icon: Icons.pin_rounded,
-                            label: 'Har en kode',
+                            label: tr('Har en kode'),
                             onTap: _join,
                           ),
                         ),
@@ -555,13 +567,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     TextButton.icon(
                       onPressed: _random,
                       icon: const Icon(Icons.public_rounded),
-                      label: const Text('Find tilfældige modspillere'),
+                      label: Text(tr('Find tilfældige modspillere')),
                       style: TextButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                       ),
                     ),
-                    const Text(
-                      'Tilfældige spil kører altid 5 runder med 90 sekunder.',
+                    Text(
+                      tr(
+                        'Tilfældige spil kører altid 5 runder med 90 sekunder.',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13, color: Kort.inkSoft),
                     ),
@@ -674,7 +688,9 @@ class _NameChip extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  empty ? 'Skriv dit navn' : 'Hej, $name',
+                  empty
+                      ? tr('Skriv dit navn')
+                      : tr('Hej, {name}', {'name': name}),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -896,11 +912,11 @@ class _Credit extends StatelessWidget {
           color: Kort.contour.withValues(alpha: 0.6),
         ),
         const SizedBox(height: 12),
-        const Text.rich(
+        Text.rich(
           TextSpan(
             style: TextStyle(fontSize: 14, color: Kort.inkSoft),
             children: [
-              TextSpan(text: 'Lavet af '),
+              TextSpan(text: tr('Lavet af ')),
               TextSpan(
                 text: 'rpaasch',
                 style: TextStyle(fontWeight: FontWeight.w700, color: Kort.ink),
@@ -1013,10 +1029,13 @@ class _TurnTile extends StatelessWidget {
                     children: [
                       Text(
                         s == null
-                            ? 'Spil $code'
+                            ? tr('Spil {code}', {'code': code})
                             : others.isEmpty
                             ? '${s.regionName} · $code'
-                            : 'Mod $others · ${s.regionName}',
+                            : tr('Mod {names} · {region}', {
+                                'names': others,
+                                'region': s.regionName,
+                              }),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1026,7 +1045,7 @@ class _TurnTile extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        s?.status ?? 'Kunne ikke hente status',
+                        s?.status ?? tr('Kunne ikke hente status'),
                         style: TextStyle(
                           color: mine ? Kort.paper : Kort.inkSoft,
                         ),
@@ -1072,8 +1091,8 @@ class _FriendPickerState extends State<_FriendPicker> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Hvem skal med?',
+              Text(
+                tr('Hvem skal med?'),
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -1115,13 +1134,19 @@ class _FriendPickerState extends State<_FriendPicker> {
                 ),
                 child: Text(
                   _picked.isEmpty
-                      ? 'Vælg mindst én ven'
-                      : 'Start spil med ${_picked.length == 1 ? widget.friends.firstWhere((f) => _picked.contains(f.id)).name : '${_picked.length} venner'}',
+                      ? tr('Vælg mindst én ven')
+                      : _picked.length == 1
+                      ? tr('Start spil med {name}', {
+                          'name': widget.friends
+                              .firstWhere((f) => _picked.contains(f.id))
+                              .name,
+                        })
+                      : tr('Start spil med {n} venner', {'n': _picked.length}),
                 ),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, <String>[]),
-                child: const Text('Start med en kode i stedet'),
+                child: Text(tr('Start med en kode i stedet')),
               ),
             ],
           ),

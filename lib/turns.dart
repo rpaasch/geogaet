@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -103,19 +105,25 @@ class TurnState {
   String get status {
     if (finished) {
       final best = [...players]..sort((a, b) => b.total.compareTo(a.total));
-      return best.first.id == me ? 'Du vandt! 🏆' : '${best.first.name} vandt';
+      return best.first.id == me
+          ? tr('Du vandt! 🏆')
+          : tr('{name} vandt', {'name': best.first.name});
     }
-    if (myTurn) return 'Din tur · runde ${current + 1} af $rounds';
-    if (waitingForPlayers) return 'Venter på, at en ven kommer med';
+    if (myTurn) {
+      return tr('Din tur · runde {n} af {m}', {'n': current + 1, 'm': rounds});
+    }
+    if (waitingForPlayers) return tr('Venter på, at en ven kommer med');
     final names = waitingFor.map((p) => p.name).toList();
-    return names.isEmpty ? 'Venter …' : 'Venter på ${names.join(' og ')}';
+    return names.isEmpty
+        ? tr('Venter …')
+        : tr('Venter på {names}', {'names': trJoin(names)});
   }
 
   static TurnState fromJson(Map<String, dynamic> j) {
     return TurnState(
       code: j['code'] as String,
       regionId: j['region'] as String,
-      regionName: j['regionName'] as String? ?? '',
+      regionName: trRegion(j['regionName'] as String? ?? ''),
       bbox: (j['bbox'] as List?)?.map((v) => (v as num).toDouble()).toList(),
       rounds: j['rounds'] as int,
       current: j['current'] as int,
@@ -176,9 +184,9 @@ class TurnApi {
     try {
       j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     } catch (_) {
-      throw TurnException('Serveren svarede ikke ordentligt. Prøv igen.');
+      throw TurnException(tr('Serveren svarede ikke ordentligt. Prøv igen.'));
     }
-    if (j['error'] != null) throw TurnException(j['error'] as String);
+    if (j['error'] != null) throw TurnException(tr(j['error'] as String));
     return j;
   }
 

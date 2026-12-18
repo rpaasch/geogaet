@@ -1,0 +1,252 @@
+import 'dart:ui' show PlatformDispatcher;
+
+/// Sprog: dansk, hvis telefonen er sat til dansk – ellers engelsk.
+/// Teksterne skrives på dansk i koden; [tr] slår den engelske udgave op.
+/// Pladsholdere skrives som {navn} og udfyldes fra [args].
+bool get isDanish =>
+    _forced ?? PlatformDispatcher.instance.locale.languageCode == 'da';
+
+bool? _forced;
+
+/// Kun til tests.
+void forceLanguage({required bool danish}) => _forced = danish;
+
+String tr(String da, [Map<String, Object?> args = const {}]) {
+  var s = isDanish ? da : (_en[da] ?? da);
+  args.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
+  return s;
+}
+
+/// Navne på regioner, som serveren sender på dansk.
+String trRegion(String name) {
+  if (isDanish) return name;
+  return _en[name] ?? name.replaceAll(' og ', ' & ');
+}
+
+/// "A og B" / "A, B og C".
+String trJoin(List<String> names) {
+  if (names.length <= 1) return names.join();
+  final and = isDanish ? ' og ' : ' and ';
+  return '${names.sublist(0, names.length - 1).join(', ')}$and${names.last}';
+}
+
+const _en = <String, String>{
+  // regioner
+  'Danmark': 'Denmark',
+  'Storbyer': 'Big cities',
+  'Europa': 'Europe',
+  'Verden': 'World',
+  'Hele verden': 'Whole world',
+  'Storbritannien': 'Great Britain',
+  'Vælg område': 'Pick an area',
+  '{n} områder': '{n} areas',
+
+  // fejl fra appen og serveren
+  'Serveren svarede ikke ordentligt. Prøv igen.':
+      'The server didn’t answer properly. Try again.',
+  'Ugyldige indstillinger.': 'Invalid settings.',
+  'Kunne ikke kontakte serveren. Tjek din forbindelse.':
+      'Couldn’t reach the server. Check your connection.',
+  'Der skete en fejl.': 'Something went wrong.',
+  'Forbindelsen til spillet blev afbrudt.': 'Lost the connection to the game.',
+  'Street View virker kun på iOS og Android.':
+      'Street View only works on iOS and Android.',
+  'Ukendt spilkode.': 'Unknown game code.',
+  'Spillet er allerede i gang.': 'The game has already started.',
+  'Spillet er fuldt.': 'The game is full.',
+  'Kunne ikke hente områdets grænser. Prøv igen.':
+      'Couldn’t load the area’s borders. Try again.',
+  'Kunne ikke finde Street View-steder. Prøv igen.':
+      'Couldn’t find Street View places. Try again.',
+  'Ukendt område.': 'Unknown area.',
+  'Kunne ikke oprette spillet.': 'Couldn’t create the game.',
+  'Spillet findes ikke længere.': 'This game no longer exists.',
+  'Du er ikke med i dette spil.': 'You’re not in this game.',
+  'Ugyldigt gæt.': 'Invalid guess.',
+  'Ukendt bruger.': 'Unknown user.',
+  'Kun venner kan inviteres.': 'Only friends can be invited.',
+  'Kunne ikke oprette bruger.': 'Couldn’t create user.',
+  'En vennekode har 7 tegn.': 'A friend code has 7 characters.',
+  'Det er din egen kode.': 'That’s your own code.',
+  'Ingen med den vennekode.': 'Nobody has that friend code.',
+  'Du har allerede mange venner!': 'You already have lots of friends!',
+  'Vælg mellem 1 og 10 områder.': 'Pick between 1 and 10 areas.',
+
+  // turspil
+  'Du vandt! 🏆': 'You won! 🏆',
+  '{name} vandt': '{name} won',
+  'Din tur · runde {n} af {m}': 'Your turn · round {n} of {m}',
+  'Venter på, at en ven kommer med': 'Waiting for a friend to join',
+  'Venter …': 'Waiting …',
+  'Venter på {names}': 'Waiting for {names}',
+
+  // områdevælger
+  'Kunne ikke hente kommuner og postnumre.':
+      'Couldn’t load municipalities and postcodes.',
+  'Du kan højst vælge {n} områder.': 'You can pick at most {n} areas.',
+  'Ryd': 'Clear',
+  'Færdig': 'Done',
+  'Søg kommune, postnummer eller by': 'Search municipality, postcode or town',
+  'Alle': 'All',
+  'Kommuner': 'Municipalities',
+  'Postnumre': 'Postcodes',
+  'Prøv igen': 'Try again',
+  'Vælg mindst ét område': 'Pick at least one area',
+  'Brug {name}': 'Use {name}',
+  'Brug {n} områder': 'Use {n} areas',
+
+  // venner
+  '{name} er nu din ven': '{name} is now your friend',
+  'Fjern {name}?': 'Remove {name}?',
+  'I forsvinder fra hinandens venneliste.':
+      'You’ll disappear from each other’s friend lists.',
+  'Behold': 'Keep',
+  'Fjern': 'Remove',
+  'Venner': 'Friends',
+  'Din vennekode': 'Your friend code',
+  'Giv den til en ven. Når den er tastet ind, er I venner begge veje.':
+      'Give it to a friend. Once they’ve entered it, you’re friends both ways.',
+  'Vennekoden er kopieret': 'Friend code copied',
+  'Kopiér': 'Copy',
+  'Tilføj en ven': 'Add a friend',
+  'Vennens kode': 'Friend’s code',
+  'Tilføj': 'Add',
+  'Ingen venner endnu': 'No friends yet',
+  'Dine venner': 'Your friends',
+  'Når I er venner, kan du starte et spil på skift med dem direkte – uden at sende en kode.': 'Once you’re friends, you can start a turn-based game with them right away – no code needed.',
+  'Fjern {name}': 'Remove {name}',
+
+  // spil
+  'Afbryd spillet?': 'Quit the game?',
+  'Dine point i dette spil går tabt.': 'Your points in this game will be lost.',
+  'Du kan ikke komme tilbage i samme spil.': 'You can’t rejoin the same game.',
+  'Bliv': 'Stay',
+  'Afbryd': 'Quit',
+  'Forbinder …': 'Connecting …',
+  'Plonk hopper rundt og finder steder …':
+      'Plonk is hopping around finding places …',
+  'Til forsiden': 'Back to start',
+  'Find modspillere': 'Find opponents',
+  'Venter på en modspiller …': 'Waiting for an opponent …',
+  'Fandt {n} – starter om lidt …': 'Found {n} – starting soon …',
+  'Region: {name}': 'Region: {name}',
+  'Spilkode': 'Game code',
+  'Koden er kopieret': 'Code copied',
+  'Tryk for at kopiere og send den til dine venner.':
+      'Tap to copy and send it to your friends.',
+  '{n} runder · ingen tidsgrænse': '{n} rounds · no time limit',
+  '{n} runder · {s} sek. pr. runde': '{n} rounds · {s} sec. per round',
+  'Spillere ({n})': 'Players ({n})',
+  '{name} (dig)': '{name} (you)',
+  'Vært': 'Host',
+  'Start spillet ({n} runder)': 'Start the game ({n} rounds)',
+  'Venter på at værten starter …': 'Waiting for the host to start …',
+  'Afbryd spillet': 'Quit the game',
+  'Runde {n}/{m}': 'Round {n}/{m}',
+  '{n}/{m} har gættet': '{n}/{m} have guessed',
+  'Forbinder igen …': 'Reconnecting …',
+  'Gæt sendt – venter på de andre …': 'Guess sent – waiting for the others …',
+  'Gæt sendt …': 'Guess sent …',
+  'Gæt på kortet': 'Guess on the map',
+  'Hvor er du?': 'Where are you?',
+  'Tryk på kortet for at sætte en nål': 'Tap the map to drop a pin',
+  'Bekræft gæt': 'Confirm guess',
+  'Tiden løb ud …': 'Time ran out …',
+  'PLONK! Lige i plet!': 'PLONK! Spot on!',
+  'Wow, tæt på!': 'Wow, so close!',
+  'Ikke dårligt!': 'Not bad!',
+  'Varmt … men ikke helt': 'Warm … but not quite',
+  'Hov, det var langt væk': 'Oops, that was far off',
+  'Øv! Helt ude i skoven': 'Ouch! Way off in the woods',
+  'Her var det': 'It was here',
+  'Runde {n} af {m}': 'Round {n} of {m}',
+  'Intet gæt': 'No guess',
+  'Nåede ikke at gætte': 'Didn’t guess in time',
+  '{n} point i alt': '{n} points in total',
+  '{n} i alt': '{n} total',
+  'Slutstilling om {n} s': 'Final standings in {n} s',
+  'Næste runde om {n} s': 'Next round in {n} s',
+  '{n} m væk': '{n} m away',
+  '{n} km væk': '{n} km away',
+  '{n} m fra stedet': '{n} m from the spot',
+  '{n} km fra stedet': '{n} km from the spot',
+  'Slutstilling': 'Final standings',
+
+  // forsiden
+  'Plonk finder steder …': 'Plonk is finding places …',
+  'Hvordan vil I spille?': 'How do you want to play?',
+  'På skift': 'Take turns',
+  'Du gætter først, så er det din vens tur på samme sted. I spiller, når det passer jer.': 'You guess first, then it’s your friend’s turn at the same spot. Play whenever it suits you.',
+  'Samtidig': 'At the same time',
+  'I spiller samme runde på samme tid med en fælles kode.':
+      'Play the same round at the same time with a shared code.',
+  'Hvad hedder du?': 'What’s your name?',
+  'Dit navn': 'Your name',
+  'Annullér': 'Cancel',
+  'Gem': 'Save',
+  'Tilfældige modspillere findes kun i Danmark, Storbyer, Europa og Verden. Opret et spil med venner for at spille i dine egne områder.': 'Random opponents are only available in Denmark, Big cities, Europe and World. Create a game with friends to play in your own areas.',
+  'Deltag med kode': 'Join with a code',
+  'Deltag': 'Join',
+  'Hvor i verden står du?': 'Where in the world are you?',
+  'Dine spil på skift': 'Your turn-based games',
+  'Hvor vil du hen?': 'Where do you want to go?',
+  'Egne områder': 'Your own areas',
+  'Vælg kommuner eller postnumre': 'Pick Danish municipalities or postcodes',
+  'Tryk igen for at ændre': 'Tap again to change',
+  'Runder': 'Rounds',
+  'Tid pr. runde': 'Time per round',
+  'Fri': 'None',
+  'Spil alene': 'Play solo',
+  'Spil med venner': 'Play with friends',
+  'Har en kode': 'Have a code',
+  'Find tilfældige modspillere': 'Find random opponents',
+  'Tilfældige spil kører altid 5 runder med 90 sekunder.':
+      'Random games always have 5 rounds of 90 seconds.',
+  'Skriv dit navn': 'Enter your name',
+  'Hej, {name}': 'Hi, {name}',
+  'Lavet af ': 'Made by ',
+  'Spil {code}': 'Game {code}',
+  'Mod {names} · {region}': 'Vs {names} · {region}',
+  'Kunne ikke hente status': 'Couldn’t load status',
+  'Hvem skal med?': 'Who’s playing?',
+  'Vælg mindst én ven': 'Pick at least one friend',
+  'Start spil med {name}': 'Start game with {name}',
+  'Start spil med {n} venner': 'Start game with {n} friends',
+  'Start med en kode i stedet': 'Use a code instead',
+
+  // spil på skift
+  'Gættet blev ikke gemt: {e}': 'The guess wasn’t saved: {e}',
+  'Koden {code} er kopieret': 'Code {code} copied',
+  'Fjern spillet?': 'Remove the game?',
+  'Spillet forsvinder fra din liste. De andre kan stadig se det.':
+      'The game disappears from your list. The others can still see it.',
+  'Spil på skift': 'Turn-based game',
+  'Fjern fra listen': 'Remove from list',
+  'Stilling': 'Standings',
+  'Du vandt!': 'You won!',
+  'Alle {n} runder er spillet.': 'All {n} rounds have been played.',
+  'Din tur!': 'Your turn!',
+  'Spil runde 1 nu. Din ven spiller samme sted bagefter.':
+      'Play round 1 now. Your friend plays the same spot afterwards.',
+  'Runde {n} af {m}.': 'Round {n} of {m}.',
+  'Venter på en ven': 'Waiting for a friend',
+  'Send koden. Når din ven har spillet runde 1, er det din tur igen.': 'Send the code. Once your friend has played round 1, it’s your turn again.',
+  'Nu er det {names}s tur': 'It’s {names}’s turn',
+  'Nu er det de andres tur': 'It’s the others’ turn',
+  'Når {names} har gættet runde {n}, er det din tur igen. Siden opdaterer af sig selv.': 'When {names} has guessed round {n}, it’s your turn again. This page updates by itself.',
+  'Gemmer …': 'Saving …',
+  'Spil runde {n}': 'Play round {n}',
+  'Giv din ven koden. Den skal skrives under "Har en kode".':
+      'Give your friend the code. They enter it under "Have a code".',
+  'Kopiér koden': 'Copy code',
+  'Har gættet runde {n}': 'Has guessed round {n}',
+  'Mangler runde {n}': 'Hasn’t played round {n}',
+  'Venter på de andres gæt': 'Waiting for the others’ guesses',
+  'Du fik {n} point': 'You got {n} points',
+  'Tilbage – du kan spille runden senere':
+      'Back – you can play the round later',
+  '{n} point': '{n} points',
+  'Nu er det {names}s tur på samme sted. Du ser gættet, når det er sendt.': 'Now it’s {names}’s turn at the same spot. You’ll see their guess once it’s in.',
+  'Videre': 'Continue',
+  'Plonk, Plonkaroos maskot': 'Plonk, Plonkaroo’s mascot',
+};

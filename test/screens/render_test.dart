@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geogaet/areas.dart';
+import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
 import 'package:geogaet/screens/area_picker_screen.dart';
 import 'package:geogaet/theme.dart';
@@ -44,6 +45,7 @@ void main() {
 
   for (final (label, prefs) in [
     ('home_ny', <String, Object>{}),
+    ('home_en', <String, Object>{'name': 'Rasmus'}),
     (
       'home_valgt',
       <String, Object>{
@@ -56,6 +58,7 @@ void main() {
     ),
   ]) {
     testWidgets('forside $label', (tester) async {
+      forceLanguage(danish: !label.endsWith('_en'));
       SharedPreferences.setMockInitialValues(prefs);
       tester.view.physicalSize = const Size(1170, 2532);
       tester.view.devicePixelRatio = 3;

@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../areas.dart';
@@ -38,7 +40,7 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Kunne ikke hente kommuner og postnumre.');
+        setState(() => _error = tr('Kunne ikke hente kommuner og postnumre.'));
       }
     }
   }
@@ -66,8 +68,10 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
         _selected.add(a);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Du kan højst vælge $maxAreas områder.'),
+          SnackBar(
+            content: Text(
+              tr('Du kan højst vælge {n} områder.', {'n': maxAreas}),
+            ),
           ),
         );
       }
@@ -82,17 +86,17 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vælg område'),
+        title: Text(tr('Vælg område')),
         actions: [
           if (_selected.isNotEmpty)
             TextButton(
               onPressed: () => setState(_selected.clear),
-              child: const Text('Ryd'),
+              child: Text(tr('Ryd')),
             ),
           TextButton(
             onPressed: _selected.isEmpty ? null : _done,
-            child: const Text(
-              'Færdig',
+            child: Text(
+              tr('Færdig'),
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
           ),
@@ -110,7 +114,7 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                   autofocus: widget.initial.isEmpty,
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
-                    hintText: 'Søg kommune, postnummer eller by',
+                    hintText: tr('Søg kommune, postnummer eller by'),
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _search.text.isEmpty
                         ? null
@@ -124,15 +128,15 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: SegmentedButton<_Filter>(
-                  segments: const [
-                    ButtonSegment(value: _Filter.all, label: Text('Alle')),
+                  segments: [
+                    ButtonSegment(value: _Filter.all, label: Text(tr('Alle'))),
                     ButtonSegment(
                       value: _Filter.kommuner,
-                      label: Text('Kommuner'),
+                      label: Text(tr('Kommuner')),
                     ),
                     ButtonSegment(
                       value: _Filter.postnumre,
-                      label: Text('Postnumre'),
+                      label: Text(tr('Postnumre')),
                     ),
                   ],
                   selected: {_filter},
@@ -178,7 +182,7 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                                   const SizedBox(height: 12),
                                   FilledButton(
                                     onPressed: _load,
-                                    child: const Text('Prøv igen'),
+                                    child: Text(tr('Prøv igen')),
                                   ),
                                 ],
                               ),
@@ -228,10 +232,10 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
             ),
             child: Text(
               _selected.isEmpty
-                  ? 'Vælg mindst ét område'
+                  ? tr('Vælg mindst ét område')
                   : _selected.length == 1
-                  ? 'Brug ${_selected.first.name}'
-                  : 'Brug ${_selected.length} områder',
+                  ? tr('Brug {name}', {'name': _selected.first.name})
+                  : tr('Brug {n} områder', {'n': _selected.length}),
             ),
           ),
         ),

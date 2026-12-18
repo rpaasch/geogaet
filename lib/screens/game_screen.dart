@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -50,20 +52,20 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Afbryd spillet?'),
+        title: Text(tr('Afbryd spillet?')),
         content: Text(
           c.solo
-              ? 'Dine point i dette spil går tabt.'
-              : 'Du kan ikke komme tilbage i samme spil.',
+              ? tr('Dine point i dette spil går tabt.')
+              : tr('Du kan ikke komme tilbage i samme spil.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bliv'),
+            child: Text(tr('Bliv')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Afbryd'),
+            child: Text(tr('Afbryd')),
           ),
         ],
       ),
@@ -85,18 +87,18 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             }
           },
           child: switch (c.phase) {
-            Phase.connecting => const _Waiting(text: 'Forbinder …'),
+            Phase.connecting => _Waiting(text: tr('Forbinder …')),
             Phase.matchmaking => _Matchmaking(client: c),
             Phase.lobby => _Lobby(client: c),
-            Phase.loading => const _Waiting(
-              text: 'Plonk hopper rundt og finder steder …',
+            Phase.loading => _Waiting(
+              text: tr('Plonk hopper rundt og finder steder …'),
               mascot: true,
             ),
             Phase.round => _Round(client: c),
             Phase.result => _Result(client: c),
             Phase.finished => _Final(client: c),
             Phase.error => _Error(
-              message: c.errorMessage ?? 'Der skete en fejl.',
+              message: c.errorMessage ?? tr('Der skete en fejl.'),
             ),
           },
         );
@@ -156,7 +158,7 @@ class _Error extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Til forsiden'),
+                child: Text(tr('Til forsiden')),
               ),
             ],
           ),
@@ -174,7 +176,7 @@ class _Matchmaking extends StatelessWidget {
   Widget build(BuildContext context) {
     final others = math.max(0, client.waiting - 1);
     return Scaffold(
-      appBar: AppBar(title: const Text('Find modspillere')),
+      appBar: AppBar(title: Text(tr('Find modspillere'))),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -185,14 +187,18 @@ class _Matchmaking extends StatelessWidget {
               const SizedBox(height: 24),
               Text(
                 others == 0
-                    ? 'Venter på en modspiller …'
-                    : 'Fandt $others – starter om lidt …',
+                    ? tr('Venter på en modspiller …')
+                    : tr('Fandt {n} – starter om lidt …', {'n': others}),
                 style: Theme.of(context).textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
-                'Region: ${client.regionName.isEmpty ? regionById(client.regionId).label : client.regionName}',
+                tr('Region: {name}', {
+                  'name': client.regionName.isEmpty
+                      ? regionById(client.regionId).label
+                      : client.regionName,
+                }),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -217,7 +223,7 @@ class _Lobby extends StatelessWidget {
         children: [
           if (!client.quick) ...[
             Text(
-              'Spilkode',
+              tr('Spilkode'),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
@@ -226,7 +232,7 @@ class _Lobby extends StatelessWidget {
               onTap: () {
                 Clipboard.setData(ClipboardData(text: client.code ?? ''));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Koden er kopieret')),
+                  SnackBar(content: Text(tr('Koden er kopieret'))),
                 );
               },
               child: Padding(
@@ -242,15 +248,19 @@ class _Lobby extends StatelessWidget {
               ),
             ),
             Text(
-              'Tryk for at kopiere og send den til dine venner.',
+              tr('Tryk for at kopiere og send den til dine venner.'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 24),
           ],
           Text(
-            '${client.rounds} runder · '
-            '${client.seconds == 0 ? 'ingen tidsgrænse' : '${client.seconds} sek. pr. runde'}',
+            client.seconds == 0
+                ? tr('{n} runder · ingen tidsgrænse', {'n': client.rounds})
+                : tr('{n} runder · {s} sek. pr. runde', {
+                    'n': client.rounds,
+                    's': client.seconds,
+                  }),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -258,7 +268,7 @@ class _Lobby extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Spillere (${client.players.length})',
+            tr('Spillere ({n})', {'n': client.players.length}),
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -267,22 +277,28 @@ class _Lobby extends StatelessWidget {
               leading: CircleAvatar(
                 child: Text(p.name.characters.first.toUpperCase()),
               ),
-              title: Text(p.id == client.playerId ? '${p.name} (dig)' : p.name),
-              trailing: p.id == client.hostId ? const Text('Vært') : null,
+              title: Text(
+                p.id == client.playerId
+                    ? tr('{name} (dig)', {'name': p.name})
+                    : p.name,
+              ),
+              trailing: p.id == client.hostId ? Text(tr('Vært')) : null,
             ),
           const SizedBox(height: 24),
           if (client.isHost)
             FilledButton.icon(
               onPressed: client.start,
               icon: const Icon(Icons.play_arrow),
-              label: Text('Start spillet (${client.rounds} runder)'),
+              label: Text(
+                tr('Start spillet ({n} runder)', {'n': client.rounds}),
+              ),
               style: const ButtonStyle(
                 minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
               ),
             )
           else
-            const Text(
-              'Venter på at værten starter …',
+            Text(
+              tr('Venter på at værten starter …'),
               textAlign: TextAlign.center,
             ),
         ],
@@ -338,20 +354,25 @@ class _Round extends StatelessWidget {
                         color: Colors.black54,
                         shape: const CircleBorder(),
                         child: IconButton(
-                          tooltip: 'Afbryd spillet',
+                          tooltip: tr('Afbryd spillet'),
                           icon: const Icon(Icons.close, color: Colors.white),
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                       ),
                       const SizedBox(width: 8),
                       _Chip(
-                        text:
-                            'Runde ${client.roundIndex + 1}/${client.roundTotal}',
+                        text: tr('Runde {n}/{m}', {
+                          'n': client.roundIndex + 1,
+                          'm': client.roundTotal,
+                        }),
                       ),
                       const Spacer(),
                       if (connected > 1)
                         _Chip(
-                          text: '${client.guessedCount}/$connected har gættet',
+                          text: tr('{n}/{m} har gættet', {
+                            'n': client.guessedCount,
+                            'm': connected,
+                          }),
                         ),
                       if (client.deadline != null) ...[
                         const SizedBox(width: 8),
@@ -374,13 +395,13 @@ class _Round extends StatelessWidget {
                           padding: const EdgeInsets.all(16),
                           child: Text(
                             client.reconnecting
-                                ? 'Forbinder igen …'
+                                ? tr('Forbinder igen …')
                                 : client.players
                                           .where((p) => p.connected)
                                           .length >
                                       1
-                                ? 'Gæt sendt – venter på de andre …'
-                                : 'Gæt sendt …',
+                                ? tr('Gæt sendt – venter på de andre …')
+                                : tr('Gæt sendt …'),
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleMedium,
                           ),
@@ -389,7 +410,7 @@ class _Round extends StatelessWidget {
                     : FilledButton.icon(
                         onPressed: () => _openGuess(context),
                         icon: const Icon(Icons.map),
-                        label: const Text('Gæt på kortet'),
+                        label: Text(tr('Gæt på kortet')),
                         style: ButtonStyle(
                           minimumSize: const WidgetStatePropertyAll(
                             Size.fromHeight(56),
@@ -525,7 +546,7 @@ class _GuessMapState extends State<GuessMap>
     final region = widget.region;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Hvor er du?'),
+        title: Text(tr('Hvor er du?')),
         actions: [
           if (widget.deadline != null)
             Padding(
@@ -623,8 +644,8 @@ class _GuessMapState extends State<GuessMap>
                     ),
                     child: Text(
                       _pin == null
-                          ? 'Tryk på kortet for at sætte en nål'
-                          : 'Bekræft gæt',
+                          ? tr('Tryk på kortet for at sætte en nål')
+                          : tr('Bekræft gæt'),
                     ),
                   ),
                 ),
@@ -649,13 +670,13 @@ const _resultMapStyle =
 
 /// Plonks replik efter, hvor godt runden gik.
 (String, bool) _reaction(int points, bool guessed) {
-  if (!guessed) return ('Tiden løb ud …', false);
-  if (points >= 4800) return ('PLONK! Lige i plet!', true);
-  if (points >= 4000) return ('Wow, tæt på!', true);
-  if (points >= 2500) return ('Ikke dårligt!', true);
-  if (points >= 1000) return ('Varmt … men ikke helt', false);
-  if (points >= 200) return ('Hov, det var langt væk', false);
-  return ('Øv! Helt ude i skoven', false);
+  if (!guessed) return (tr('Tiden løb ud …'), false);
+  if (points >= 4800) return (tr('PLONK! Lige i plet!'), true);
+  if (points >= 4000) return (tr('Wow, tæt på!'), true);
+  if (points >= 2500) return (tr('Ikke dårligt!'), true);
+  if (points >= 1000) return (tr('Varmt … men ikke helt'), false);
+  if (points >= 200) return (tr('Hov, det var langt væk'), false);
+  return (tr('Øv! Helt ude i skoven'), false);
 }
 
 class _Result extends StatefulWidget {
@@ -696,7 +717,7 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
         markerId: const MarkerId('truth'),
         position: truth,
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-        infoWindow: const InfoWindow(title: 'Her var det'),
+        infoWindow: InfoWindow(title: tr('Her var det')),
       ),
     };
     final lines = <Polyline>{};
@@ -742,7 +763,10 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                       child: Row(
                         children: [
                           Text(
-                            'Runde ${client.roundIndex + 1} af ${client.roundTotal}',
+                            tr('Runde {n} af {m}', {
+                              'n': client.roundIndex + 1,
+                              'm': client.roundTotal,
+                            }),
                             style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
@@ -855,8 +879,8 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                                 const SizedBox(height: 4),
                                 Text(
                                   guessed
-                                      ? '${_formatKm(mine!.km!).replaceFirst(' væk', '')} fra stedet'
-                                      : 'Intet gæt',
+                                      ? _formatKm(mine!.km!, fromSpot: true)
+                                      : tr('Intet gæt'),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     color: Kort.inkSoft,
@@ -891,7 +915,7 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                                 rank: i + 1,
                                 name: client.results[i].name,
                                 detail: client.results[i].km == null
-                                    ? 'Nåede ikke at gætte'
+                                    ? tr('Nåede ikke at gætte')
                                     : _formatKm(client.results[i].km!),
                                 points: '+${client.results[i].points}',
                                 total: client.results[i].total,
@@ -906,7 +930,7 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                         child: Text(
-                          '${mine?.total ?? 0} point i alt',
+                          tr('{n} point i alt', {'n': mine?.total ?? 0}),
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
@@ -1072,7 +1096,7 @@ class _StandingRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  me ? '$name (dig)' : name,
+                  me ? tr('{name} (dig)', {'name': name}) : name,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -1101,7 +1125,7 @@ class _StandingRow extends StatelessWidget {
                 ),
               ),
               Text(
-                '$total i alt',
+                tr('{n} i alt', {'n': total}),
                 style: TextStyle(
                   fontSize: 12,
                   color: me ? Kort.land : Kort.inkSoft,
@@ -1152,8 +1176,8 @@ class _NextBarState extends State<_NextBar>
             children: [
               Text(
                 widget.last
-                    ? 'Slutstilling om $left s'
-                    : 'Næste runde om $left s',
+                    ? tr('Slutstilling om {n} s', {'n': left})
+                    : tr('Næste runde om {n} s', {'n': left}),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 14,
@@ -1190,10 +1214,21 @@ LatLngBounds _bounds(List<LatLng> pts) {
   return LatLngBounds(southwest: LatLng(s, w), northeast: LatLng(n, e));
 }
 
-String _formatKm(double km) {
-  if (km < 1) return '${(km * 1000).round()} m væk';
-  if (km < 100) return '${km.toStringAsFixed(1).replaceAll('.', ',')} km væk';
-  return '${km.round()} km væk';
+String _formatKm(double km, {bool fromSpot = false}) {
+  final String n;
+  final String unit;
+  if (km < 1) {
+    n = '${(km * 1000).round()}';
+    unit = 'm';
+  } else if (km < 100) {
+    final v = km.toStringAsFixed(1);
+    n = isDanish ? v.replaceAll('.', ',') : v;
+    unit = 'km';
+  } else {
+    n = '${km.round()}';
+    unit = 'km';
+  }
+  return tr(fromSpot ? '{n} $unit fra stedet' : '{n} $unit væk', {'n': n});
 }
 
 // ---------------------------------------------------------------- slut
@@ -1210,7 +1245,7 @@ class _Final extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Slutstilling'),
+        title: Text(tr('Slutstilling')),
       ),
       body: Stack(
         children: [
@@ -1245,7 +1280,7 @@ class _Final extends StatelessWidget {
                 style: const ButtonStyle(
                   minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
                 ),
-                child: const Text('Til forsiden'),
+                child: Text(tr('Til forsiden')),
               ),
             ],
           ),

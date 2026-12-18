@@ -1,3 +1,5 @@
+import '../l10n.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -48,7 +50,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
       _code.clear();
       if (p.friends.length > before) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${p.friends.last.name} er nu din ven')),
+          SnackBar(
+            content: Text(
+              tr('{name} er nu din ven', {'name': p.friends.last.name}),
+            ),
+          ),
         );
       }
     } catch (e) {
@@ -65,16 +71,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Fjern ${f.name}?'),
-        content: const Text('I forsvinder fra hinandens venneliste.'),
+        title: Text(tr('Fjern {name}?', {'name': f.name})),
+        content: Text(tr('I forsvinder fra hinandens venneliste.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Behold'),
+            child: Text(tr('Behold')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Fjern'),
+            child: Text(tr('Fjern')),
           ),
         ],
       ),
@@ -95,7 +101,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Widget build(BuildContext context) {
     final p = _p;
     return Scaffold(
-      appBar: AppBar(title: const Text('Venner')),
+      appBar: AppBar(title: Text(tr('Venner'))),
       body: p == null
           ? Center(
               child: _error == null
@@ -114,7 +120,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               setState(() => _error = null);
                               _load();
                             },
-                            child: const Text('Prøv igen'),
+                            child: Text(tr('Prøv igen')),
                           ),
                         ],
                       ),
@@ -132,8 +138,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   ),
                   child: Column(
                     children: [
-                      const Text(
-                        'Din vennekode',
+                      Text(
+                        tr('Din vennekode'),
                         style: TextStyle(color: Kort.paper, fontSize: 15),
                       ),
                       const SizedBox(height: 6),
@@ -147,9 +153,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Giv den til en ven. Når den er tastet ind, '
-                        'er I venner begge veje.',
+                      Text(
+                        tr(
+                          tr(
+                            'Giv den til en ven. Når den er tastet ind, er I venner begge veje.',
+                          ),
+                        ),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Kort.paper),
                       ),
@@ -158,14 +167,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: p.id));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Vennekoden er kopieret'),
+                            SnackBar(
+                              content: Text(tr('Vennekoden er kopieret')),
                             ),
                           );
                         },
                         icon: const Icon(Icons.copy_rounded, color: Kort.paper),
-                        label: const Text(
-                          'Kopiér',
+                        label: Text(
+                          tr('Kopiér'),
                           style: TextStyle(color: Kort.paper),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -176,8 +185,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const Text(
-                  'Tilføj en ven',
+                Text(
+                  tr('Tilføj en ven'),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -198,8 +207,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           LengthLimitingTextInputFormatter(7),
                         ],
                         style: const TextStyle(fontSize: 22, letterSpacing: 4),
-                        decoration: const InputDecoration(
-                          hintText: 'Vennens kode',
+                        decoration: InputDecoration(
+                          hintText: tr('Vennens kode'),
                         ),
                         onSubmitted: (_) => _add(),
                       ),
@@ -210,13 +219,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(96, 56),
                       ),
-                      child: const Text('Tilføj'),
+                      child: Text(tr('Tilføj')),
                     ),
                   ],
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  p.friends.isEmpty ? 'Ingen venner endnu' : 'Dine venner',
+                  p.friends.isEmpty
+                      ? tr('Ingen venner endnu')
+                      : tr('Dine venner'),
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -225,9 +236,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ),
                 const SizedBox(height: 6),
                 if (p.friends.isEmpty)
-                  const Text(
-                    'Når I er venner, kan du starte et spil på skift med dem '
-                    'direkte – uden at sende en kode.',
+                  Text(
+                    tr(
+                      tr(
+                        'Når I er venner, kan du starte et spil på skift med dem direkte – uden at sende en kode.',
+                      ),
+                    ),
                     style: TextStyle(color: Kort.inkSoft),
                   ),
                 for (final f in p.friends)
@@ -246,7 +260,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ),
                     ),
                     trailing: IconButton(
-                      tooltip: 'Fjern ${f.name}',
+                      tooltip: tr('Fjern {name}', {'name': f.name}),
                       icon: const Icon(Icons.person_remove_outlined),
                       onPressed: () => _remove(f),
                     ),

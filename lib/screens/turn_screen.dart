@@ -80,8 +80,9 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       if (played != null) await _showRound(next, played);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Gættet blev ikke gemt: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Gættet blev ikke gemt: {e}', {'e': e}))),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -98,7 +99,11 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   void _copyCode() {
     Clipboard.setData(ClipboardData(text: widget.ref.code));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Koden ${widget.ref.code} er kopieret')),
+      SnackBar(
+        content: Text(
+          tr('Koden {code} er kopieret', {'code': widget.ref.code}),
+        ),
+      ),
     );
   }
 
@@ -106,18 +111,18 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Fjern spillet?'),
-        content: const Text(
-          'Spillet forsvinder fra din liste. De andre kan stadig se det.',
+        title: Text(tr('Fjern spillet?')),
+        content: Text(
+          tr('Spillet forsvinder fra din liste. De andre kan stadig se det.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Behold'),
+            child: Text(tr('Behold')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Fjern'),
+            child: Text(tr('Fjern')),
           ),
         ],
       ),
@@ -132,10 +137,10 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     final s = _state;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s?.regionName ?? 'Spil på skift'),
+        title: Text(s?.regionName ?? tr('Spil på skift')),
         actions: [
           IconButton(
-            tooltip: 'Fjern fra listen',
+            tooltip: tr('Fjern fra listen'),
             onPressed: _remove,
             icon: const Icon(Icons.delete_outline),
           ),
@@ -156,7 +161,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: _load,
-                            child: const Text('Prøv igen'),
+                            child: Text(tr('Prøv igen')),
                           ),
                         ],
                       ),
@@ -175,8 +180,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                         _codeCard(),
                       ],
                       const SizedBox(height: 24),
-                      const Text(
-                        'Stilling',
+                      Text(
+                        tr('Stilling'),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -187,8 +192,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                       ..._standings(s),
                       if (s.history.isNotEmpty) ...[
                         const SizedBox(height: 20),
-                        const Text(
-                          'Runder',
+                        Text(
+                          tr('Runder'),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
@@ -217,25 +222,34 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     if (s.finished) {
       final best = [...s.players]..sort((a, b) => b.total.compareTo(a.total));
       final won = best.first.id == s.me;
-      title = won ? 'Du vandt!' : '${best.first.name} vandt';
-      text = 'Alle ${s.rounds} runder er spillet.';
+      title = won
+          ? tr('Du vandt!')
+          : tr('{name} vandt', {'name': best.first.name});
+      text = tr('Alle {n} runder er spillet.', {'n': s.rounds});
       mascot = ReactingMascot(happy: won, size: 92);
     } else if (s.myTurn) {
-      title = 'Din tur!';
+      title = tr('Din tur!');
       text = s.waitingForPlayers
-          ? 'Spil runde 1 nu. Din ven spiller samme sted bagefter.'
-          : 'Runde ${s.current + 1} af ${s.rounds}.';
+          ? tr('Spil runde 1 nu. Din ven spiller samme sted bagefter.')
+          : tr('Runde {n} af {m}.', {'n': s.current + 1, 'm': s.rounds});
     } else if (s.waitingForPlayers) {
-      title = 'Venter på en ven';
-      text =
-          'Send koden. Når din ven har spillet runde 1, er det din tur igen.';
+      title = tr('Venter på en ven');
+      text = tr(
+        'Send koden. Når din ven har spillet runde 1, er det din tur igen.',
+      );
       mascot = const Mascot(size: 92, look: 0.6);
     } else {
-      final names = s.waitingFor.map((p) => p.name).join(' og ');
-      title = 'Nu er det ${names.isEmpty ? 'de andres' : names}s tur';
-      text =
-          'Når ${names.isEmpty ? 'de' : names} har gættet runde ${s.current + 1}, '
-          'er det din tur igen. Siden opdaterer af sig selv.';
+      final names = trJoin(s.waitingFor.map((p) => p.name).toList());
+      title = names.isEmpty
+          ? tr('Nu er det de andres tur')
+          : tr('Nu er det {names}s tur', {'names': names});
+      text = tr(
+        'Når {names} har gættet runde {n}, er det din tur igen. Siden opdaterer af sig selv.',
+        {
+          'names': names.isEmpty ? (isDanish ? 'de' : 'they') : names,
+          'n': s.current + 1,
+        },
+      );
       mascot = const Mascot(size: 92, look: 0.6);
     }
     return Container(
@@ -279,7 +293,11 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
             FilledButton.icon(
               onPressed: _busy ? null : _play,
               icon: const Icon(Icons.play_arrow_rounded, size: 28),
-              label: Text(_busy ? 'Gemmer …' : 'Spil runde ${s.current + 1}'),
+              label: Text(
+                _busy
+                    ? tr('Gemmer …')
+                    : tr('Spil runde {n}', {'n': s.current + 1}),
+              ),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(58),
               ),
@@ -304,8 +322,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       ),
       child: Column(
         children: [
-          const Text(
-            'Giv din ven koden. Den skal skrives under "Har en kode".',
+          Text(
+            tr('Giv din ven koden. Den skal skrives under "Har en kode".'),
             textAlign: TextAlign.center,
             style: TextStyle(color: Kort.paper, fontSize: 15),
           ),
@@ -323,8 +341,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
           OutlinedButton.icon(
             onPressed: _copyCode,
             icon: const Icon(Icons.copy_rounded, color: Kort.paper),
-            label: const Text(
-              'Kopiér koden',
+            label: Text(
+              tr('Kopiér koden'),
               style: TextStyle(color: Kort.paper),
             ),
             style: OutlinedButton.styleFrom(
@@ -343,13 +361,13 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         _StandingRow(
           rank: i + 1,
           name: sorted[i].id == s.me
-              ? '${sorted[i].name} (dig)'
+              ? tr('{name} (dig)', {'name': sorted[i].name})
               : sorted[i].name,
           detail: s.finished
               ? ''
               : sorted[i].done
-              ? 'Har gættet runde ${s.current + 1}'
-              : 'Mangler runde ${s.current + 1}',
+              ? tr('Har gættet runde {n}', {'n': s.current + 1})
+              : tr('Mangler runde {n}', {'n': s.current + 1}),
           points: '',
           total: sorted[i].total,
           me: sorted[i].id == s.me,
@@ -361,7 +379,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     final mine = r.guesses.where((g) => g.playerId == s.me).firstOrNull;
     final others = r.guesses.where((g) => g.playerId != s.me).toList();
     final detail = !r.complete
-        ? 'Venter på de andres gæt'
+        ? tr('Venter på de andres gæt')
         : others.isEmpty
         ? ''
         : others.map((g) => '${g.name} ${g.points}').join(' · ');
@@ -374,7 +392,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         child: Text('${r.index + 1}'),
       ),
       title: Text(
-        'Du fik ${mine?.points ?? 0} point',
+        tr('Du fik {n} point', {'n': mine?.points ?? 0}),
         style: const TextStyle(fontWeight: FontWeight.w700, color: Kort.ink),
       ),
       subtitle: detail.isEmpty ? null : Text(detail),
@@ -420,13 +438,18 @@ class _TurnRoundScreen extends StatelessWidget {
                         color: Colors.black54,
                         shape: const CircleBorder(),
                         child: IconButton(
-                          tooltip: 'Tilbage – du kan spille runden senere',
+                          tooltip: tr('Tilbage – du kan spille runden senere'),
                           icon: const Icon(Icons.close, color: Colors.white),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _Chip(text: 'Runde ${state.current + 1}/${state.rounds}'),
+                      _Chip(
+                        text: tr('Runde {n}/{m}', {
+                          'n': state.current + 1,
+                          'm': state.rounds,
+                        }),
+                      ),
                     ],
                   ),
                 ),
@@ -441,7 +464,7 @@ class _TurnRoundScreen extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: () => _guess(context),
                   icon: const Icon(Icons.map),
-                  label: const Text('Gæt på kortet'),
+                  label: Text(tr('Gæt på kortet')),
                   style: const ButtonStyle(
                     minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
                   ),
@@ -477,7 +500,7 @@ class _TurnRoundResult extends StatelessWidget {
         markerId: const MarkerId('truth'),
         position: truth,
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-        infoWindow: const InfoWindow(title: 'Her var det'),
+        infoWindow: InfoWindow(title: tr('Her var det')),
       ),
     };
     final lines = <Polyline>{};
@@ -509,7 +532,9 @@ class _TurnRoundResult extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Runde ${round.index + 1} af ${state.rounds}'),
+        title: Text(
+          tr('Runde {n} af {m}', {'n': round.index + 1, 'm': state.rounds}),
+        ),
       ),
       body: Stack(
         children: [
@@ -576,7 +601,7 @@ class _TurnRoundResult extends StatelessWidget {
                                 _SpeechBubble(text: line),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '$myPoints point',
+                                  tr('{n} point', {'n': myPoints}),
                                   style: const TextStyle(
                                     fontSize: 30,
                                     fontWeight: FontWeight.w800,
@@ -613,8 +638,10 @@ class _TurnRoundResult extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
-                            'Nu er det ${missing.join(' og ')}s tur på samme sted. '
-                            'Du ser gættet, når det er sendt.',
+                            tr(
+                              'Nu er det {names}s tur på samme sted. Du ser gættet, når det er sendt.',
+                              {'names': trJoin(missing)},
+                            ),
                             style: const TextStyle(color: Kort.inkSoft),
                           ),
                         ),
@@ -626,7 +653,7 @@ class _TurnRoundResult extends StatelessWidget {
                             Size.fromHeight(54),
                           ),
                         ),
-                        child: const Text('Videre'),
+                        child: Text(tr('Videre')),
                       ),
                     ],
                   ),
@@ -642,10 +669,4 @@ class _TurnRoundResult extends StatelessWidget {
   }
 }
 
-String _kmText(double km) {
-  if (km < 1) return '${(km * 1000).round()} m fra stedet';
-  if (km < 10) {
-    return '${km.toStringAsFixed(1).replaceAll('.', ',')} km fra stedet';
-  }
-  return '${km.round()} km fra stedet';
-}
+String _kmText(double km) => _formatKm(km, fromSpot: true);

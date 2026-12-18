@@ -1,34 +1,42 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final size in const [Size(390, 844), Size(760, 900), Size(360, 640)]) {
-    testWidgets('Forsiden passer på ${size.width}x${size.height}', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(const PlonkarooApp());
-      await tester.pumpAndSettle();
-      expect(find.text('Plonkaroo'), findsOneWidget);
-      expect(find.text('Danmark'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Spil alene'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+  for (final danish in const [true, false]) {
+    for (final size in const [Size(390, 844), Size(760, 900), Size(360, 640)]) {
+      testWidgets(
+        'Forsiden passer på ${size.width}x${size.height} (${danish ? 'da' : 'en'})',
+        (tester) async {
+          forceLanguage(danish: danish);
+          SharedPreferences.setMockInitialValues({});
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(const PlonkarooApp());
+          await tester.pumpAndSettle();
+          expect(find.text('Plonkaroo'), findsOneWidget);
+          expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
+          final solo = danish ? 'Spil alene' : 'Play solo';
+          await tester.scrollUntilVisible(
+            find.text(solo),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(find.text(solo), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text(
+              danish ? 'Find tilfældige modspillere' : 'Find random opponents',
+            ),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(find.text(danish ? 'Fri' : 'None'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
       );
-      expect(find.text('Spil alene'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Find tilfældige modspillere'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Fri'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    }
   }
 }

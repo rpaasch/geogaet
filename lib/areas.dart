@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -71,8 +73,8 @@ class AreaSelection {
   }
 
   static String summary(List<Area> areas) {
-    if (areas.isEmpty) return 'Vælg område';
+    if (areas.isEmpty) return tr('Vælg område');
     if (areas.length == 1) return areas.first.name;
-    return '${areas.length} områder';
+    return tr('{n} områder', {'n': areas.length});
   }
 }

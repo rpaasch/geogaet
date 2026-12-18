@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -46,7 +48,7 @@ class FriendsApi {
     try {
       j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     } catch (_) {
-      throw TurnException('Serveren svarede ikke ordentligt. Prøv igen.');
+      throw TurnException(tr('Serveren svarede ikke ordentligt. Prøv igen.'));
     }
     if (j['error'] != null) throw TurnException(j['error'] as String);
     return j;

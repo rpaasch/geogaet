@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'theme.dart';
 
 /// Plonk – Plonkaroos maskot. En buttet lille kænguru, der holder en kortnål.
@@ -33,7 +34,7 @@ class Mascot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Plonk, Plonkaroos maskot',
+      label: tr('Plonk, Plonkaroos maskot'),
       image: true,
       child: CustomPaint(
         size: Size(size * 100 / 120, size),

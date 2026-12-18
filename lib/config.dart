@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 /// Byggekonfiguration. Værdierne sættes med --dart-define i GitHub Actions.
 class Config {
   /// Adressen på Plonkaroo-serveren (Cloudflare Worker), fx https://geogaet.xxx.workers.dev
@@ -15,14 +17,15 @@ class Config {
 
 class RegionInfo {
   final String id;
-  final String label;
+  final String labelDa;
+  String get label => tr(labelDa);
   final double lat;
   final double lng;
   final double zoom;
   final String flag;
   const RegionInfo(
     this.id,
-    this.label,
+    this.labelDa,
     this.lat,
     this.lng,
     this.zoom,
