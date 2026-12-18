@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'screens/home_screen.dart';
 import 'street_view.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,22 +16,10 @@ class GeoGaetApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF2BC4A9);
     return MaterialApp(
       title: 'GeoGæt',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: seed),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      themeMode: ThemeMode.dark,
+      theme: buildTheme(),
       home: const HomeScreen(),
     );
   }

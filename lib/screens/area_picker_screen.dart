@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../areas.dart';
+import '../theme.dart';
 
 /// Vælg en eller flere kommuner og/eller postnumre at spille i.
 class AreaPickerScreen extends StatefulWidget {
@@ -117,12 +118,6 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                             icon: const Icon(Icons.close_rounded),
                             onPressed: _search.clear,
                           ),
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.06),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
                 ),
               ),
@@ -158,8 +153,13 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                           child: InputChip(
                             label: Text(a.name),
                             onDeleted: () => _toggle(a),
-                            backgroundColor: accent.withValues(alpha: 0.18),
-                            side: BorderSide(color: accent),
+                            backgroundColor: Kort.ink,
+                            labelStyle: const TextStyle(
+                              color: Kort.paper,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            deleteIconColor: Kort.paper,
+                            side: BorderSide.none,
                           ),
                         ),
                     ],
@@ -195,14 +195,16 @@ class _AreaPickerScreenState extends State<AreaPickerScreen> {
                               a.isKommune
                                   ? Icons.account_balance_rounded
                                   : Icons.markunread_mailbox_rounded,
-                              color: on ? accent : Colors.white54,
+                              color: on ? accent : Kort.inkSoft,
                             ),
                             title: Text(a.name),
                             trailing: Icon(
                               on
                                   ? Icons.check_circle_rounded
                                   : Icons.add_circle_outline_rounded,
-                              color: on ? accent : Colors.white38,
+                              color: on
+                                  ? accent
+                                  : Kort.ink.withValues(alpha: 0.35),
                             ),
                             onTap: () => _toggle(a),
                           );

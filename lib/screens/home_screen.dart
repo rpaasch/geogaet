@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../areas.dart';
 import '../config.dart';
 import '../game_client.dart';
+import '../theme.dart';
 import 'area_picker_screen.dart';
 import 'game_screen.dart';
 
@@ -41,9 +42,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<GameClient?> _client() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Skriv dit navn først.')));
-      return null;
+      await _editName();
+      if (_name.text.trim().isEmpty) return null;
+      return _client();
     }
     if (_region == 'custom' && _areas.isEmpty) {
       await _pickAreas();
@@ -80,6 +81,40 @@ class _HomeScreenState extends State<HomeScreen> {
     if (c == null) return;
     _open(c);
     c.createAndJoin();
+  }
+
+  Future<void> _editName() async {
+    final ctrl = TextEditingController(text: _name.text);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Kort.paper,
+        title: const Text('Hvad hedder du?'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          inputFormatters: [LengthLimitingTextInputFormatter(20)],
+          decoration: const InputDecoration(hintText: 'Dit navn'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annullér'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('Gem'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('name', name.trim());
+    setState(() => _name.text = name.trim());
   }
 
   Future<void> _pickAreas() async {
@@ -155,73 +190,85 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final name = _name.text.trim();
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF0B2A33), Color(0xFF0A1418)],
+      body: Stack(
+        children: [
+          // Højdekurverne øverst – sidens ene markante element.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 360,
+            child: ShaderMask(
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.transparent],
+                stops: [0.55, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: CustomPaint(painter: ContourPainter()),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              // Holder layoutet samlet på store skærme (iPhone Duo indvendigt, tablets).
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 40, 24, 32),
-                children: [
-                  const _Hero(),
-                  const SizedBox(height: 36),
-                  TextField(
-                    controller: _name,
-                    textCapitalization: TextCapitalization.words,
-                    inputFormatters: [LengthLimitingTextInputFormatter(20)],
-                    style: theme.textTheme.titleMedium,
-                    decoration: InputDecoration(
-                      hintText: 'Dit navn',
-                      prefixIcon: const Icon(Icons.person_rounded),
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.06),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _NameChip(name: name, onTap: _editName),
+                    ),
+                    const SizedBox(height: 28),
+                    const _Wordmark(),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Hvor i verden står du?',
+                      style: TextStyle(
+                        fontSize: 19,
+                        color: Kort.inkSoft,
+                        height: 1.3,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 28),
-                  _Label('HVOR SKAL VI SPILLE?'),
-                  const SizedBox(height: 12),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 2.6,
-                    children: [
-                      for (final r in regions)
-                        _RegionTile(
-                          region: r,
-                          selected: r.id == _region,
-                          onTap: () => setState(() => _region = r.id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 60,
-                    child: _RegionTile(
-                      region: customRegion,
-                      label: _areas.isEmpty
-                          ? 'Vælg kommuner eller postnumre'
+                    const SizedBox(height: 28),
+                    const _Heading('Hvor vil du hen?'),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, c) {
+                        final w = (c.maxWidth - 10) / 2;
+                        return Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final r in regions)
+                              SizedBox(
+                                width: w,
+                                child: _RegionCard(
+                                  title: r.label,
+                                  subtitle: _coords[r.id] ?? '',
+                                  selected: r.id == _region,
+                                  onTap: () => setState(() => _region = r.id),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    _RegionCard(
+                      title: _areas.isEmpty
+                          ? 'Egne områder'
                           : AreaSelection.summary(_areas),
-                      trailing: _areas.isEmpty
-                          ? Icons.chevron_right_rounded
-                          : Icons.edit_rounded,
+                      subtitle: _areas.isEmpty
+                          ? 'Vælg kommuner eller postnumre'
+                          : _areas.length == 1
+                          ? 'Tryk igen for at ændre'
+                          : _areas.map((a) => a.name).join(', '),
                       selected: _region == 'custom',
+                      trailing: const PinIcon(size: 30),
                       onTap: () {
                         if (_region == 'custom' || _areas.isEmpty) {
                           _pickAreas();
@@ -230,167 +277,183 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                       },
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  _Label('RUNDER'),
-                  const SizedBox(height: 10),
-                  _Choices<int>(
-                    values: const [3, 5, 10],
-                    selected: _rounds,
-                    label: (v) => '$v',
-                    onSelected: (v) => setState(() => _rounds = v),
-                  ),
-                  const SizedBox(height: 20),
-                  _Label('TID PR. RUNDE'),
-                  const SizedBox(height: 10),
-                  _Choices<int>(
-                    values: const [0, 30, 60, 90, 120],
-                    selected: _seconds,
-                    label: (v) => v == 0 ? 'Ingen' : '$v s',
-                    onSelected: (v) => setState(() => _seconds = v),
-                  ),
-                  const SizedBox(height: 32),
-                  _PrimaryButton(
-                    icon: Icons.play_arrow_rounded,
-                    label: 'Spil alene',
-                    onPressed: _solo,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _SecondaryButton(
-                          icon: Icons.group_add_rounded,
-                          label: 'Med venner',
-                          onPressed: _friends,
-                        ),
+                    const SizedBox(height: 24),
+                    const _Heading('Runder'),
+                    const SizedBox(height: 10),
+                    _Segmented<int>(
+                      values: const [3, 5, 10],
+                      selected: _rounds,
+                      label: (v) => '$v',
+                      onSelected: (v) => setState(() => _rounds = v),
+                    ),
+                    const SizedBox(height: 18),
+                    const _Heading('Tid pr. runde'),
+                    const SizedBox(height: 10),
+                    _Segmented<int>(
+                      values: const [0, 30, 60, 90, 120],
+                      selected: _seconds,
+                      label: (v) => v == 0 ? 'Fri' : '$v s',
+                      onSelected: (v) => setState(() => _seconds = v),
+                    ),
+                    const SizedBox(height: 28),
+                    FilledButton.icon(
+                      onPressed: _solo,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                      label: const Text('Spil alene'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(60),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _SecondaryButton(
-                          icon: Icons.tag_rounded,
-                          label: 'Har en kode',
-                          onPressed: _join,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ModeTile(
+                            icon: Icons.group_add_rounded,
+                            label: 'Inviter venner',
+                            onTap: _friends,
+                          ),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _ModeTile(
+                            icon: Icons.pin_rounded,
+                            label: 'Har en kode',
+                            onTap: _join,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _random,
+                      icon: const Icon(Icons.public_rounded),
+                      label: const Text('Find tilfældige modspillere'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _SecondaryButton(
-                    icon: Icons.public_rounded,
-                    label: 'Find tilfældige modspillere',
-                    onPressed: _random,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Tilfældige spil kører altid 5 runder á 90 sekunder.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
-                  ),
-                ],
+                    ),
+                    const Text(
+                      'Tilfældige spil kører altid 5 runder med 90 sekunder.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: Kort.inkSoft),
+                    ),
+                    const SizedBox(height: 48),
+                    const _Credit(),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _Hero extends StatelessWidget {
-  const _Hero();
+/// Koordinater som undertitel – kortets eget sprog i stedet for flag.
+const _coords = {
+  'dk': '56°N  10°Ø',
+  'uk': '54°N  3°V',
+  'eu': '50°N  12°Ø',
+  'world': '0°N  0°Ø',
+};
+
+class _Wordmark extends StatelessWidget {
+  const _Wordmark();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
-    return Column(
+    return const Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Container(
-          width: 96,
-          height: 96,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                accent.withValues(alpha: 0.35),
-                accent.withValues(alpha: 0.0),
-              ],
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'GeoGæt',
+              style: TextStyle(
+                fontSize: 68,
+                height: 0.95,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -2.5,
+                color: Kort.ink,
+              ),
             ),
           ),
-          child: Icon(Icons.travel_explore_rounded, size: 56, color: accent),
         ),
-        const SizedBox(height: 12),
-        Text(
-          'GeoGæt',
-          style: theme.textTheme.displayMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Hvor i verden er du?',
-          style: theme.textTheme.titleMedium?.copyWith(color: Colors.white70),
-        ),
+        SizedBox(width: 6),
+        Padding(padding: EdgeInsets.only(bottom: 10), child: PinIcon(size: 46)),
       ],
     );
   }
 }
 
-class _RegionTile extends StatelessWidget {
-  const _RegionTile({
-    required this.region,
-    required this.selected,
-    required this.onTap,
-    this.label,
-    this.trailing,
-  });
-
-  final RegionInfo region;
-  final bool selected;
-  final VoidCallback onTap;
-  final String? label;
-  final IconData? trailing;
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return Material(
-      color: selected
-          ? accent.withValues(alpha: 0.18)
-          : Colors.white.withValues(alpha: 0.05),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected ? accent : Colors.transparent,
-          width: 2,
-        ),
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: Kort.ink,
       ),
-      clipBehavior: Clip.antiAlias,
+    );
+  }
+}
+
+class _NameChip extends StatelessWidget {
+  const _NameChip({required this.name, required this.onTap});
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = name.isEmpty;
+    return Material(
+      color: empty ? Kort.pin : Colors.white.withValues(alpha: 0.75),
+      shape: StadiumBorder(
+        side: BorderSide(color: Kort.ink.withValues(alpha: empty ? 0 : 0.15)),
+      ),
       child: InkWell(
+        customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(region.flag, style: const TextStyle(fontSize: 26)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label ?? region.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: Colors.white,
-                  ),
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: empty ? Colors.white : Kort.ink,
+                child: empty
+                    ? const Icon(
+                        Icons.person_rounded,
+                        size: 18,
+                        color: Kort.pin,
+                      )
+                    : Text(
+                        name.characters.first.toUpperCase(),
+                        style: const TextStyle(
+                          color: Kort.paper,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                empty ? 'Skriv dit navn' : 'Hej, $name',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: empty ? Colors.white : Kort.ink,
                 ),
               ),
-              if (trailing != null)
-                Icon(trailing, color: Colors.white60, size: 20),
             ],
           ),
         ),
@@ -399,81 +462,84 @@ class _RegionTile extends StatelessWidget {
   }
 }
 
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
+class _RegionCard extends StatelessWidget {
+  const _RegionCard({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.trailing,
   });
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 28),
-      label: Text(label),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(60),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+    final fg = selected ? Kort.paper : Kort.ink;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      decoration: BoxDecoration(
+        color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? Kort.ink : Kort.ink.withValues(alpha: 0.15),
+          width: 1.5,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: selected ? Kort.land : Kort.inkSoft,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _SecondaryButton extends StatelessWidget {
-  const _SecondaryButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        foregroundColor: Colors.white,
-        backgroundColor: Colors.white.withValues(alpha: 0.04),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        letterSpacing: 1.6,
-        color: Colors.white60,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-}
-
-/// En række ens valgknapper (fx antal runder eller tid pr. runde).
-class _Choices<T> extends StatelessWidget {
-  const _Choices({
+/// Segmenteret valg med blæk-udfyldt markering (antal runder, tid pr. runde).
+class _Segmented<T> extends StatelessWidget {
+  const _Segmented({
     required this.values,
     required this.selected,
     required this.label,
@@ -487,45 +553,124 @@ class _Choices<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return Row(
-      children: [
-        for (var i = 0; i < values.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: Material(
-              color: values[i] == selected
-                  ? accent.withValues(alpha: 0.18)
-                  : Colors.white.withValues(alpha: 0.05),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(
-                  color: values[i] == selected ? accent : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => onSelected(values[i]),
-                child: SizedBox(
-                  height: 44,
-                  child: Center(
-                    child: Text(
-                      label(values[i]),
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: values[i] == selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Kort.ink.withValues(alpha: 0.15), width: 1.5),
+      ),
+      child: Row(
+        children: [
+          for (final v in values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: v == selected,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelected(v),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    decoration: BoxDecoration(
+                      color: v == selected ? Kort.ink : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label(v),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: v == selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: v == selected ? Kort.paper : Kort.ink,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Ikon over tekst, så etiketterne aldrig bliver skåret af – heller ikke med stor tekst.
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.7),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Kort.ink, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          child: Column(
+            children: [
+              Icon(icon, color: Kort.ink, size: 26),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Kort.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Credit extends StatelessWidget {
+  const _Credit();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Container(
+          width: 32,
+          height: 1.5,
+          color: Kort.contour.withValues(alpha: 0.6),
+        ),
+        const SizedBox(height: 12),
+        const Text.rich(
+          TextSpan(
+            style: TextStyle(fontSize: 14, color: Kort.inkSoft),
+            children: [
+              TextSpan(text: 'Lavet af '),
+              TextSpan(
+                text: 'rpaasch',
+                style: TextStyle(fontWeight: FontWeight.w700, color: Kort.ink),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

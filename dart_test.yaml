@@ -1,0 +1,3 @@
+tags:
+  screens:
+    skip: "Kun til visuel gennemgang: flutter test --update-goldens --tags screens --run-skipped"

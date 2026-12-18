@@ -227,7 +227,9 @@ class _Lobby extends StatelessWidget {
             '${client.rounds} runder · '
             '${client.seconds == 0 ? 'ingen tidsgrænse' : '${client.seconds} sek. pr. runde'}',
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 16),
           Text(
