@@ -12,6 +12,7 @@ class Mascot extends StatelessWidget {
     this.squash = 0,
     this.look = 0,
     this.sad = 0,
+    this.holdingPin = true,
   });
 
   /// Højden i punkter (bredden er 5/6 af højden).
@@ -23,6 +24,9 @@ class Mascot extends StatelessWidget {
   /// Flytter lysrefleksen i øjnene en smule (-1..1), så de glimter.
   final double look;
 
+  /// Om Plonk holder kortnålen (false, når den lige er plantet på kortet).
+  final bool holdingPin;
+
   /// 0 = glad, 1 = skuffet: hængende ører, halvlukkede øjne, sur mund og en svedperle.
   final double sad;
 
@@ -33,7 +37,12 @@ class Mascot extends StatelessWidget {
       image: true,
       child: CustomPaint(
         size: Size(size * 100 / 120, size),
-        painter: _MascotPainter(squash: squash, look: look, sad: sad),
+        painter: _MascotPainter(
+          squash: squash,
+          look: look,
+          sad: sad,
+          holdingPin: holdingPin,
+        ),
       ),
     );
   }
@@ -93,7 +102,14 @@ class _BouncingMascotState extends State<BouncingMascot>
 }
 
 class _MascotPainter extends CustomPainter {
-  _MascotPainter({required this.squash, required this.look, this.sad = 0});
+  _MascotPainter({
+    required this.squash,
+    required this.look,
+    this.sad = 0,
+    this.holdingPin = true,
+  });
+
+  final bool holdingPin;
 
   final double squash;
   final double look;
@@ -305,20 +321,22 @@ class _MascotPainter extends CustomPainter {
   }
 
   void _armsAndPin(Canvas canvas) {
-    // Kortnålen: Plonk holder om spidsen og løfter den skråt i vejret.
-    canvas.save();
-    canvas.translate(71, 84);
-    canvas.rotate(0.28);
-    final pin = Path()
-      ..moveTo(0, 0)
-      ..cubicTo(-6, -8, -8, -12, -8, -17)
-      ..arcToPoint(const Offset(8, -17), radius: const Radius.circular(8))
-      ..cubicTo(8, -12, 6, -8, 0, 0)
-      ..close();
-    canvas.drawPath(pin, _fill(Kort.pin));
-    canvas.drawPath(pin, _line(1.8));
-    canvas.drawCircle(const Offset(0, -17), 3, _fill(Colors.white));
-    canvas.restore();
+    if (holdingPin) {
+      // Kortnålen: Plonk holder om spidsen og løfter den skråt i vejret.
+      canvas.save();
+      canvas.translate(71, 84);
+      canvas.rotate(0.28);
+      final pin = Path()
+        ..moveTo(0, 0)
+        ..cubicTo(-6, -8, -8, -12, -8, -17)
+        ..arcToPoint(const Offset(8, -17), radius: const Radius.circular(8))
+        ..cubicTo(8, -12, 6, -8, 0, 0)
+        ..close();
+      canvas.drawPath(pin, _fill(Kort.pin));
+      canvas.drawPath(pin, _line(1.8));
+      canvas.drawCircle(const Offset(0, -17), 3, _fill(Colors.white));
+      canvas.restore();
+    }
 
     // Poterne tegnes ovenpå, så den højre lukker om nålens spids.
     for (final (o, w, h) in [
@@ -333,7 +351,10 @@ class _MascotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MascotPainter old) =>
-      old.squash != squash || old.look != look || old.sad != sad;
+      old.squash != squash ||
+      old.look != look ||
+      old.sad != sad ||
+      old.holdingPin != holdingPin;
 }
 
 /// Plonk reagerer på et resultat: hopper af glæde eller rokker skuffet fra side til side.

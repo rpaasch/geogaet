@@ -374,8 +374,23 @@ class _GuessMap extends StatefulWidget {
   State<_GuessMap> createState() => _GuessMapState();
 }
 
-class _GuessMapState extends State<_GuessMap> {
+class _GuessMapState extends State<_GuessMap>
+    with SingleTickerProviderStateMixin {
   LatLng? _pin;
+
+  // Plonk hopper hen og planter nålen, der hvor man trykker.
+  static const _plonkSize = 72.0;
+  late final AnimationController _hop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+  Offset? _plonkAt; // hvor Plonk står nu (øverste venstre hjørne), null = ikke på kortet
+  Offset _hopFrom = Offset.zero;
+  Offset _hopTo = Offset.zero;
+  LatLng? _pending; // nålen, der er på vej
+  Offset? _downAt;
+  Offset? _tapAt; // skærmpunktet for seneste tryk
+  Size _mapSize = Size.zero;
 
   /// Sat, så snart kortet er på vej til at lukke. Forhindrer at det lukkes to gange,
   /// hvilket ellers også lukkede spilskærmen bag ved (det var nedbruddet).
@@ -390,7 +405,33 @@ class _GuessMapState extends State<_GuessMap> {
   @override
   void dispose() {
     widget.client.removeListener(_onChange);
+    _hop.dispose();
     super.dispose();
+  }
+
+  void _plant(LatLng p) {
+    final tap = _tapAt;
+    if (tap == null || MediaQuery.of(context).disableAnimations) {
+      setState(() => _pin = p);
+      return;
+    }
+    const w = _plonkSize * 100 / 120;
+    // Plonk lander, så poten med nålen rammer trykpunktet.
+    final to = tap - const Offset(w * 0.72, _plonkSize * 0.86);
+    final from = _plonkAt ?? Offset(12, _mapSize.height - _plonkSize - 110);
+    setState(() {
+      _hopFrom = from;
+      _hopTo = to;
+      _pending = p;
+      _plonkAt = to;
+    });
+    _hop.forward(from: 0).whenComplete(() {
+      if (!mounted || _pending != p) return;
+      setState(() {
+        _pin = p;
+        _pending = null;
+      });
+    });
   }
 
   // Lukker kortet, hvis tiden løber ud, mens man sidder og overvejer.
@@ -436,54 +477,104 @@ class _GuessMapState extends State<_GuessMap> {
             ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          GoogleMap(
-            initialCameraPosition: _initialCamera(region),
-            onMapCreated: (ctrl) async {
-              final b = widget.client.bbox;
-              if (b == null || b.length != 4) return;
-              await Future<void>.delayed(const Duration(milliseconds: 300));
-              await ctrl.animateCamera(
-                CameraUpdate.newLatLngBounds(
-                  LatLngBounds(
-                    southwest: LatLng(b[1], b[0]),
-                    northeast: LatLng(b[3], b[2]),
-                  ),
-                  40,
-                ),
-              );
-            },
-            onTap: (p) => setState(() => _pin = p),
-            markers: {
-              if (_pin != null)
-                Marker(markerId: const MarkerId('pin'), position: _pin!),
-            },
-            myLocationButtonEnabled: false,
-            mapToolbarEnabled: false,
-            rotateGesturesEnabled: false,
-            tiltGesturesEnabled: false,
-          ),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 32,
-            child: SafeArea(
-              child: FilledButton(
-                onPressed: _pin == null ? null : () => _close(_pin),
-                style: const ButtonStyle(
-                  minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
-                ),
-                child: Text(
-                  _pin == null
-                      ? 'Tryk på kortet for at sætte en nål'
-                      : 'Bekræft gæt',
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          _mapSize = constraints.biggest;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (e) => _downAt = e.localPosition,
+                onPointerUp: (e) {
+                  if (_downAt != null &&
+                      (e.localPosition - _downAt!).distance < 12) {
+                    _tapAt = e.localPosition;
+                  }
+                },
+                child: GoogleMap(
+                  initialCameraPosition: _initialCamera(region),
+                  onMapCreated: (ctrl) async {
+                    final b = widget.client.bbox;
+                    if (b == null || b.length != 4) return;
+                    await Future<void>.delayed(
+                      const Duration(milliseconds: 300),
+                    );
+                    await ctrl.animateCamera(
+                      CameraUpdate.newLatLngBounds(
+                        LatLngBounds(
+                          southwest: LatLng(b[1], b[0]),
+                          northeast: LatLng(b[3], b[2]),
+                        ),
+                        40,
+                      ),
+                    );
+                  },
+                  onTap: _plant,
+                  onCameraMoveStarted: () {
+                    // Plonk står fast på skærmen – han hopper af, når kortet flyttes.
+                    if (_pending == null && _plonkAt != null) {
+                      setState(() => _plonkAt = null);
+                    }
+                  },
+                  markers: {
+                    if (_pin != null)
+                      Marker(markerId: const MarkerId('pin'), position: _pin!),
+                  },
+                  myLocationButtonEnabled: false,
+                  mapToolbarEnabled: false,
+                  rotateGesturesEnabled: false,
+                  tiltGesturesEnabled: false,
                 ),
               ),
-            ),
-          ),
-        ],
+              if (_plonkAt != null)
+                AnimatedBuilder(
+                  animation: _hop,
+                  builder: (context, _) {
+                    final t = _pending == null
+                        ? 1.0
+                        : Curves.easeInOut.transform(_hop.value);
+                    final pos = Offset.lerp(_hopFrom, _hopTo, t)!;
+                    final arc = _pending == null
+                        ? 0.0
+                        : math.sin(_hop.value * math.pi) * 90;
+                    final land = _hop.value > 0.85 && _pending != null
+                        ? math.sin((_hop.value - 0.85) / 0.15 * math.pi)
+                        : 0.0;
+                    return Positioned(
+                      left: pos.dx,
+                      top: pos.dy - arc,
+                      child: IgnorePointer(
+                        child: Mascot(
+                          size: _plonkSize,
+                          squash: land,
+                          holdingPin: _pending != null,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 32,
+                child: SafeArea(
+                  child: FilledButton(
+                    onPressed: _pin == null ? null : () => _close(_pin),
+                    style: const ButtonStyle(
+                      minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+                    ),
+                    child: Text(
+                      _pin == null
+                          ? 'Tryk på kortet for at sætte en nål'
+                          : 'Bekræft gæt',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
