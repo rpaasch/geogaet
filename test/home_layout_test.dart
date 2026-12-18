@@ -27,7 +27,7 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Ingen'), findsOneWidget);
+      expect(find.text('Fri'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
