@@ -58,6 +58,6 @@ Kilder: kommunegrænser fra DAGI og postnumre (uden havområder) fra DAWA, begge
 
 ## Maskotten
 
-Plonk er en kortnål, der er halvt kænguru, og er tegnet i kode (`lib/mascot.dart`). App-ikonet renderes med `flutter test --update-goldens --tags screens --run-skipped test/screens/icon_render_test.dart`.
+Plonk er en buttet lille kænguru med en kortnål, tegnet i kode (`lib/mascot.dart`). App-ikonet renderes med `flutter test --update-goldens --tags screens --run-skipped test/screens/icon_render_test.dart`.
 
 Lavet af rpaasch.

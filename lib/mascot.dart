@@ -4,19 +4,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// Plonk – Plonkaroos maskot. En kortnål, der er halvt kænguru:
-/// lange ører, store blanke øjne, en lille jordklode i pungen og en fjeder,
-/// hvor nålens spids skulle have været.
+/// Plonk – Plonkaroos maskot. En buttet lille kænguru, der holder en kortnål.
 class Mascot extends StatelessWidget {
   const Mascot({super.key, this.size = 120, this.squash = 0, this.look = 0});
 
   /// Højden i punkter (bredden er 5/6 af højden).
   final double size;
 
-  /// 0 = hvilende, 1 = helt sammentrykket på fjederen (bruges når den lander).
+  /// 0 = står stille, 1 = helt sammenkrøbet (bruges når den lander efter et hop).
   final double squash;
 
-  /// Flytter pupillerne en smule (-1..1), så øjnene kan rulle.
+  /// Flytter lysrefleksen i øjnene en smule (-1..1), så de glimter.
   final double look;
 
   @override
@@ -32,7 +30,7 @@ class Mascot extends StatelessWidget {
   }
 }
 
-/// Plonk hopper op og ned på sin fjeder – til ventetid og indlæsning.
+/// Plonk hopper – til ventetid og indlæsning.
 class BouncingMascot extends StatefulWidget {
   const BouncingMascot({super.key, this.size = 120});
   final double size;
@@ -63,15 +61,15 @@ class _BouncingMascotState extends State<BouncingMascot>
       animation: _c,
       builder: (context, _) {
         final t = _c.value;
-        // Luftfase 0–0.75, landing (sammentrykning) 0.75–1.
+        // Luftfase 0–0.75, landing (krøbe sammen) 0.75–1.
         final air = t < 0.75 ? math.sin(t / 0.75 * math.pi) : 0.0;
         final squash = t >= 0.75 ? math.sin((t - 0.75) / 0.25 * math.pi) : 0.0;
         return SizedBox(
-          height: widget.size * 1.45,
+          height: widget.size * 1.4,
           child: Align(
             alignment: Alignment.bottomCenter,
             child: Transform.translate(
-              offset: Offset(0, -air * widget.size * 0.4),
+              offset: Offset(0, -air * widget.size * 0.35),
               child: Mascot(
                 size: widget.size,
                 squash: squash,
@@ -91,10 +89,21 @@ class _MascotPainter extends CustomPainter {
   final double squash;
   final double look;
 
-  static const _ink = Kort.ink;
-  static const _red = Kort.pin;
-  static const _redLight = Color(0xFFE8705C);
-  static const _pink = Color(0xFFF4B3A6);
+  static const _ink = Color(0xFF1C2B3A);
+  static const _fur = Color(0xFFE59A55);
+  static const _belly = Color(0xFFF7D9B4);
+  static const _pouch = Color(0xFFEDC08E);
+  static const _inner = Color(0xFFF2B8A0);
+  static const _blush = Color(0xB3F29A8E);
+
+  Paint _fill(Color c) => Paint()..color = c;
+
+  Paint _line([double w = 2.2]) => Paint()
+    ..color = _ink
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -102,225 +111,166 @@ class _MascotPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 100, size.height / 120);
 
-    final outline = Paint()
-      ..color = _ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-
-    // Fjederen trykkes sammen, og kroppen sænkes tilsvarende.
-    final springTop = 94 + squash * 9;
-    final drop = squash * 9;
-
-    _spring(canvas, springTop, outline);
-
-    canvas.save();
-    canvas.translate(0, drop);
-    // Lidt bredere, når den lander.
-    canvas.translate(50, 60);
-    canvas.scale(1 + squash * 0.08, 1 - squash * 0.06);
-    canvas.translate(-50, -60);
-
-    _tail(canvas, outline);
-    _ears(canvas, outline);
-    _body(canvas, outline);
-    _pouch(canvas, outline);
-    _paws(canvas, outline);
-    _face(canvas, outline);
-
-    canvas.restore();
-    canvas.restore();
-  }
-
-  void _spring(Canvas canvas, double top, Paint outline) {
-    const bottom = 118.0;
-    final coils = 4;
-    final h = (bottom - top) / coils;
-    final path = Path()..moveTo(50, top);
-    for (var i = 0; i < coils; i++) {
-      final y = top + i * h;
-      path.cubicTo(62, y + h * 0.15, 62, y + h * 0.85, 50, y + h);
-      if (i < coils - 1) {
-        path.cubicTo(38, y + h * 1.15, 38, y + h * 0.85, 50, y + h);
-      }
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = _ink.withValues(alpha: 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round,
-    );
-    // Lille fod, der står på kortet.
+    // Skygge på jorden – bliver bredere, når Plonk krøber sig sammen.
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 117.5), width: 22, height: 5),
-      Paint()..color = _ink,
+      Rect.fromCenter(
+        center: const Offset(50, 115),
+        width: 60 + squash * 8,
+        height: 11,
+      ),
+      _fill(_ink.withValues(alpha: 0.12)),
     );
+
+    // Alt over fødderne trykkes sammen omkring fodhøjden.
+    canvas.save();
+    canvas.translate(50, 112);
+    canvas.scale(1 + squash * 0.06, 1 - squash * 0.1);
+    canvas.translate(-50, -112);
+
+    _tail(canvas);
+    _feet(canvas);
+    _body(canvas);
+    _ears(canvas);
+    _head(canvas);
+    _armsAndPin(canvas);
+
+    canvas.restore();
+    canvas.restore();
   }
 
-  void _tail(Canvas canvas, Paint outline) {
-    // Tyk kænguruhale, der svinger ud bag kroppen.
+  void _tail(Canvas canvas) {
     final tail = Path()
-      ..moveTo(70, 74)
-      ..cubicTo(84, 80, 92, 92, 97, 104)
-      ..cubicTo(98, 108, 93, 109, 91, 105)
-      ..cubicTo(86, 96, 78, 89, 64, 86)
+      ..moveTo(66, 92)
+      ..cubicTo(82, 96, 92, 104, 96, 112)
+      ..cubicTo(90, 114, 80, 110, 62, 103)
       ..close();
-    canvas.drawPath(tail, Paint()..color = _red);
-    canvas.drawPath(tail, outline);
+    canvas.drawPath(tail, _fill(_fur));
+    canvas.drawPath(tail, _line());
   }
 
-  void _paws(Canvas canvas, Paint outline) {
-    // To små poter, der holder om kanten af pungen.
-    for (final c in const [Offset(39.5, 85.5), Offset(60.5, 85.5)]) {
-      final r = Rect.fromCenter(center: c, width: 9, height: 7);
-      canvas.drawOval(r, Paint()..color = _red);
-      canvas.drawOval(r, outline);
+  void _feet(Canvas canvas) {
+    for (final x in [38.0, 62.0]) {
+      final r = Rect.fromCenter(center: Offset(x, 110), width: 22, height: 9);
+      canvas.drawOval(r, _fill(_fur));
+      canvas.drawOval(r, _line());
     }
   }
 
-  void _ears(Canvas canvas, Paint outline) {
-    void ear(Offset base, double angle, double length) {
-      canvas.save();
-      canvas.translate(base.dx, base.dy);
-      canvas.rotate(angle);
-      final outer = Rect.fromCenter(
-        center: Offset(0, -length / 2),
-        width: 15,
-        height: length,
-      );
-      canvas.drawOval(outer, Paint()..color = _red);
-      canvas.drawOval(outer, outline);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(0, -length / 2 + 2),
-          width: 7,
-          height: length - 12,
-        ),
-        Paint()..color = _pink,
-      );
-      canvas.restore();
-    }
-
-    ear(const Offset(37, 34), -0.42, 34); // venstre øre peger skævt ud
-    ear(const Offset(62, 32), 0.22, 40); // højre øre er længere – det er skørt
-  }
-
-  void _body(Canvas canvas, Paint outline) {
-    // Nåleform: rundt hoved, der løber spidst ned mod fjederen.
-    const c = Offset(50, 58);
-    const r = 31.0;
-    final body = Path()
-      ..moveTo(50, 96)
-      ..cubicTo(36, 86, 19, 74, c.dx - r, c.dy)
-      ..arcToPoint(const Offset(81, 58), radius: const Radius.circular(r))
-      ..cubicTo(81, 74, 64, 86, 50, 96)
-      ..close();
-    canvas.drawPath(body, Paint()..color = _red);
-    // Glans øverst til venstre.
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(36, 40), width: 12, height: 7),
-      Paint()..color = Colors.white.withValues(alpha: 0.35),
+  void _body(Canvas canvas) {
+    final body = Rect.fromCenter(
+      center: const Offset(50, 86),
+      width: 46,
+      height: 46,
     );
-    canvas.drawPath(body, outline);
-  }
+    canvas.drawOval(body, _fill(_fur));
+    canvas.drawOval(body, _line());
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 89), width: 28, height: 32),
+      _fill(_belly),
+    );
 
-  void _pouch(Canvas canvas, Paint outline) {
-    // Lille jordklode, der kigger op af pungen.
-    const g = Offset(50, 81.5);
-    canvas.drawCircle(g, 7.5, Paint()..color = Kort.water);
-    final land = Path()
-      ..moveTo(45, 78.5)
-      ..quadraticBezierTo(49, 74.5, 53, 77.5)
-      ..quadraticBezierTo(56, 80.5, 52, 82.5)
-      ..quadraticBezierTo(47, 81.5, 45, 78.5)
-      ..close();
-    canvas.drawPath(land, Paint()..color = const Color(0xFF7FA86A));
-    canvas.drawCircle(g, 7.5, outline..strokeWidth = 2);
-    outline.strokeWidth = 2.6;
-
-    // Pungen foran kloden.
+    // Pungen: en lille lomme med lige overkant, så den ikke ligner en mund.
     final pouch = Path()
-      ..moveTo(38, 83)
-      ..quadraticBezierTo(50, 87, 62, 83)
-      ..quadraticBezierTo(60, 94, 50, 94)
-      ..quadraticBezierTo(40, 94, 38, 83)
+      ..moveTo(40, 93)
+      ..lineTo(60, 93)
+      ..cubicTo(60, 101, 56, 104, 50, 104)
+      ..cubicTo(44, 104, 40, 101, 40, 93)
       ..close();
-    canvas.drawPath(pouch, Paint()..color = _redLight);
-    canvas.drawPath(pouch, outline);
+    canvas.drawPath(pouch, _fill(_pouch));
+    canvas.drawPath(pouch, _line(1.5));
   }
 
-  void _face(Canvas canvas, Paint outline) {
-    // Kinder.
-    final cheek = Paint()..color = _pink.withValues(alpha: 0.9);
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(30, 62), width: 9, height: 6),
-      cheek,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(71, 61), width: 9, height: 6),
-      cheek,
-    );
-
-    // Store, blanke øjne med lysreflekser – søde frem for skøre.
-    void eye(Offset c) {
-      final shift = Offset(look * 0.8, 0);
-      final rect = Rect.fromCenter(
-        center: c + shift * 0.4,
-        width: 13.5,
-        height: 16.5,
-      );
-      canvas.drawOval(rect, Paint()..color = _ink);
-      // Svag blå glød nederst i øjet giver dybde.
+  void _ears(Canvas canvas) {
+    void ear(double x, double angle) {
       canvas.save();
-      canvas.clipPath(Path()..addOval(rect));
+      canvas.translate(x, 30);
+      canvas.rotate(angle);
+      final r = Rect.fromCenter(
+        center: const Offset(0, -12),
+        width: 13,
+        height: 28,
+      );
+      canvas.drawOval(r, _fill(_fur));
       canvas.drawOval(
-        Rect.fromCenter(
-          center: rect.center + const Offset(0, 6),
-          width: 12,
-          height: 8,
-        ),
-        Paint()..color = const Color(0xFF2E5A82),
+        Rect.fromCenter(center: const Offset(0, -11), width: 6, height: 18),
+        _fill(_inner),
       );
+      canvas.drawOval(r, _line());
       canvas.restore();
-      // Stor og lille reflektion.
+    }
+
+    ear(37, -0.3);
+    ear(63, 0.3);
+  }
+
+  void _head(Canvas canvas) {
+    final head = Rect.fromCenter(
+      center: const Offset(50, 48),
+      width: 50,
+      height: 44,
+    );
+    canvas.drawOval(head, _fill(_fur));
+    canvas.drawOval(head, _line());
+
+    // Snude med næse og lille smil.
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 58), width: 24, height: 16),
+      _fill(_belly),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 54), width: 6, height: 4),
+      _fill(_ink),
+    );
+    final smile = Path()
+      ..moveTo(45.5, 59)
+      ..quadraticBezierTo(50, 64, 54.5, 59);
+    canvas.drawPath(smile, _line(2));
+
+    // Store, blanke øjne.
+    for (final x in [39.0, 61.0]) {
+      final o = Offset(x, 46);
+      canvas.drawOval(
+        Rect.fromCenter(center: o, width: 9, height: 11),
+        _fill(_ink),
+      );
+      final shift = Offset(look * 0.6, 0);
       canvas.drawCircle(
-        rect.center + const Offset(-2.6, -3.6) + shift,
-        3.4,
-        Paint()..color = Colors.white,
+        o + const Offset(-1.6, -2.2) + shift,
+        2.2,
+        _fill(Colors.white),
       );
       canvas.drawCircle(
-        rect.center + const Offset(2.9, 3.4) + shift,
-        1.5,
-        Paint()..color = Colors.white,
+        o + const Offset(1.8, 2.2) + shift,
+        0.9,
+        _fill(Colors.white),
       );
     }
 
-    eye(const Offset(39, 50));
-    eye(const Offset(61, 50));
+    for (final x in [31.0, 69.0]) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, 55), width: 9, height: 5),
+        _fill(_blush),
+      );
+    }
+  }
 
-    // Stort, skævt grin med én tand og tunge.
-    final mouth = Path()
-      ..moveTo(38, 61)
-      ..quadraticBezierTo(50, 64, 63, 59)
-      ..quadraticBezierTo(60, 72, 49, 72)
-      ..quadraticBezierTo(40, 71, 38, 61)
+  void _armsAndPin(Canvas canvas) {
+    // Kortnålen, som Plonk holder i højre pote.
+    final pin = Path()
+      ..moveTo(78, 86)
+      ..cubicTo(72, 78, 70, 74, 70, 70)
+      ..arcToPoint(const Offset(86, 70), radius: const Radius.circular(8))
+      ..cubicTo(86, 74, 84, 78, 78, 86)
       ..close();
-    canvas.drawPath(mouth, Paint()..color = const Color(0xFF5A1A14));
-    canvas.save();
-    canvas.clipPath(mouth);
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(51, 72), width: 15, height: 8),
-      Paint()..color = _pink,
-    );
-    canvas.drawRect(
-      const Rect.fromLTWH(45, 60, 6, 5),
-      Paint()..color = Colors.white,
-    );
-    canvas.restore();
-    canvas.drawPath(mouth, outline);
+    canvas.drawPath(pin, _fill(Kort.pin));
+    canvas.drawPath(pin, _line(1.8));
+    canvas.drawCircle(const Offset(78, 70), 3, _fill(Colors.white));
+
+    for (final o in [const Offset(36, 82), const Offset(70, 82)]) {
+      final r = Rect.fromCenter(center: o, width: 10, height: 8);
+      canvas.drawOval(r, _fill(_fur));
+      canvas.drawOval(r, _line(1.8));
+    }
   }
 
   @override

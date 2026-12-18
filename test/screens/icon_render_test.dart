@@ -19,17 +19,25 @@ void main() {
           children: [
             const Positioned.fill(child: ColoredBox(color: Kort.paper)),
             Positioned.fill(
-              child: CustomPaint(painter: ContourPainter(center: const Offset(0.5, 0.62), seed: 3)),
+              child: CustomPaint(
+                painter: ContourPainter(
+                  center: const Offset(0.5, 0.62),
+                  seed: 3,
+                ),
+              ),
             ),
             const Positioned(
-              left: 198,
-              top: 108,
-              child: Mascot(size: 830, look: 0.3),
+              left: 112,
+              top: 30,
+              child: Mascot(size: 960, look: 0.3),
             ),
           ],
         ),
       ),
     );
-    await expectLater(find.byType(RepaintBoundary).first, matchesGoldenFile('out/icon_1024.png'));
+    await expectLater(
+      find.byType(RepaintBoundary).first,
+      matchesGoldenFile('out/icon_1024.png'),
+    );
   });
 }
