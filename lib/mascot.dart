@@ -15,7 +15,11 @@ class Mascot extends StatelessWidget {
     this.sad = 0,
     this.holdingPin = true,
     this.lift = 0,
+    this.sway = 0,
   });
+
+  /// Vipper kroppen (radianer) om fødderne. Skyggen ligger stille.
+  final double sway;
 
   /// Hvor højt Plonk er hoppet op (i punkter). Skyggen bliver på jorden.
   final double lift;
@@ -48,6 +52,7 @@ class Mascot extends StatelessWidget {
           sad: sad,
           holdingPin: holdingPin,
           lift: lift / size * 120,
+          sway: sway,
         ),
       ),
     );
@@ -112,10 +117,12 @@ class _MascotPainter extends CustomPainter {
     this.sad = 0,
     this.holdingPin = true,
     this.lift = 0,
+    this.sway = 0,
   });
 
   final bool holdingPin;
   final double lift;
+  final double sway;
 
   final double squash;
   final double look;
@@ -157,6 +164,11 @@ class _MascotPainter extends CustomPainter {
       _fill(_ink.withValues(alpha: 0.12 * (1 - up * 0.5))),
     );
     canvas.translate(0, -lift);
+    if (sway != 0) {
+      canvas.translate(50, 112);
+      canvas.rotate(sway);
+      canvas.translate(-50, -112);
+    }
 
     // Alt over fødderne trykkes sammen omkring fodhøjden.
     canvas.save();
@@ -393,6 +405,7 @@ class _MascotPainter extends CustomPainter {
       old.look != look ||
       old.sad != sad ||
       old.lift != lift ||
+      old.sway != sway ||
       old.holdingPin != holdingPin;
 }
 
@@ -450,13 +463,10 @@ class _ReactingMascotState extends State<ReactingMascot>
           );
         } else {
           // Langsom, opgivende vuggen.
-          m = Transform.rotate(
-            angle: math.sin(t * 2 * math.pi) * 0.07,
-            alignment: Alignment.bottomCenter,
-            child: Mascot(
-              size: widget.size,
-              sad: (_enter.value * 1.4).clamp(0.0, 1.0),
-            ),
+          m = Mascot(
+            size: widget.size,
+            sad: (_enter.value * 1.4).clamp(0.0, 1.0),
+            sway: math.sin(t * 2 * math.pi) * 0.07,
           );
         }
         return SizedBox(
