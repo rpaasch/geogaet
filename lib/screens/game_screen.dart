@@ -633,10 +633,11 @@ class _GuessMapState extends State<GuessMap>
                         : 0.0;
                     return Positioned(
                       left: pos.dx,
-                      top: pos.dy - arc,
+                      top: pos.dy,
                       child: IgnorePointer(
                         child: Mascot(
                           size: _plonkSize,
+                          lift: arc,
                           squash: land,
                           holdingPin: _pending != null,
                         ),

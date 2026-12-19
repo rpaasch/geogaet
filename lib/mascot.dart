@@ -14,7 +14,11 @@ class Mascot extends StatelessWidget {
     this.look = 0,
     this.sad = 0,
     this.holdingPin = true,
+    this.lift = 0,
   });
+
+  /// Hvor højt Plonk er hoppet op (i punkter). Skyggen bliver på jorden.
+  final double lift;
 
   /// Højden i punkter (bredden er 5/6 af højden).
   final double size;
@@ -43,6 +47,7 @@ class Mascot extends StatelessWidget {
           look: look,
           sad: sad,
           holdingPin: holdingPin,
+          lift: lift / size * 120,
         ),
       ),
     );
@@ -87,13 +92,11 @@ class _BouncingMascotState extends State<BouncingMascot>
           height: widget.size * 1.4,
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: Transform.translate(
-              offset: Offset(0, -air * widget.size * 0.35),
-              child: Mascot(
-                size: widget.size,
-                squash: squash,
-                look: math.sin(t * 2 * math.pi),
-              ),
+            child: Mascot(
+              size: widget.size,
+              squash: squash,
+              look: math.sin(t * 2 * math.pi),
+              lift: air * widget.size * 0.35,
             ),
           ),
         );
@@ -108,9 +111,11 @@ class _MascotPainter extends CustomPainter {
     required this.look,
     this.sad = 0,
     this.holdingPin = true,
+    this.lift = 0,
   });
 
   final bool holdingPin;
+  final double lift;
 
   final double squash;
   final double look;
@@ -140,15 +145,18 @@ class _MascotPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 100, size.height / 120);
 
-    // Skygge på jorden – bliver bredere, når Plonk krøber sig sammen.
+    // Skygge på jorden – bliver bredere, når Plonk krøber sig sammen,
+    // og mindre og lysere, jo højere han hopper. Den bliver på jorden.
+    final up = (lift / 60).clamp(0.0, 1.0);
     canvas.drawOval(
       Rect.fromCenter(
         center: const Offset(50, 115),
-        width: 60 + squash * 8,
-        height: 11,
+        width: (60 + squash * 8) * (1 - up * 0.45),
+        height: 11 * (1 - up * 0.35),
       ),
-      _fill(_ink.withValues(alpha: 0.12)),
+      _fill(_ink.withValues(alpha: 0.12 * (1 - up * 0.5))),
     );
+    canvas.translate(0, -lift);
 
     // Alt over fødderne trykkes sammen omkring fodhøjden.
     canvas.save();
@@ -384,6 +392,7 @@ class _MascotPainter extends CustomPainter {
       old.squash != squash ||
       old.look != look ||
       old.sad != sad ||
+      old.lift != lift ||
       old.holdingPin != holdingPin;
 }
 
@@ -433,13 +442,11 @@ class _ReactingMascotState extends State<ReactingMascot>
           final squash = t >= 0.75
               ? math.sin((t - 0.75) / 0.25 * math.pi)
               : 0.0;
-          m = Transform.translate(
-            offset: Offset(0, -air * widget.size * 0.3),
-            child: Mascot(
-              size: widget.size,
-              squash: squash,
-              look: math.sin(t * 2 * math.pi),
-            ),
+          m = Mascot(
+            size: widget.size,
+            squash: squash,
+            look: math.sin(t * 2 * math.pi),
+            lift: air * widget.size * 0.3,
           );
         } else {
           // Langsom, opgivende vuggen.
