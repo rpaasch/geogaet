@@ -309,9 +309,24 @@ class _Lobby extends StatelessWidget {
 
 // ---------------------------------------------------------------- runde
 
-class _Round extends StatelessWidget {
+class _Round extends StatefulWidget {
   const _Round({required this.client});
   final GameClient client;
+
+  @override
+  State<_Round> createState() => _RoundState();
+}
+
+class _RoundState extends State<_Round> {
+  GameClient get client => widget.client;
+  // Panoramaet nøgles også på panoId, så en ny runde altid starter forfra.
+  final _reset = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _reset.dispose();
+    super.dispose();
+  }
 
   Future<void> _openGuess(BuildContext context) async {
     final pos = await Navigator.of(context).push<LatLng>(
@@ -339,7 +354,9 @@ class _Round extends StatelessWidget {
       body: SizedBox.expand(
         child: Stack(
           children: [
-            Positioned.fill(child: StreetViewWithReset(panoId: client.panoId!)),
+            Positioned.fill(
+              child: StreetViewWithReset(panoId: client.panoId!, reset: _reset),
+            ),
             Positioned(
               top: 0,
               left: 0,
@@ -366,6 +383,8 @@ class _Round extends StatelessWidget {
                           'm': client.roundTotal,
                         }),
                       ),
+                      const SizedBox(width: 8),
+                      BackToStartButton(reset: _reset),
                       const Spacer(),
                       if (connected > 1)
                         _Chip(

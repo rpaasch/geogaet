@@ -79,52 +79,44 @@ Future<void> provideIosApiKey(String key) async {
   }
 }
 
-/// Street View med en knap, der sender en tilbage til, hvor runden startede.
-class StreetViewWithReset extends StatefulWidget {
+/// Street View, der kan sendes tilbage til startstedet via [reset].
+class StreetViewWithReset extends StatelessWidget {
   const StreetViewWithReset({
     super.key,
     required this.panoId,
-    this.bottomInset = 110,
+    required this.reset,
   });
 
   final String panoId;
-
-  /// Afstand fra bunden, så knappen ligger over "Gæt på kortet".
-  final double bottomInset;
-
-  @override
-  State<StreetViewWithReset> createState() => _StreetViewWithResetState();
-}
-
-class _StreetViewWithResetState extends State<StreetViewWithReset> {
-  int _reset = 0;
+  final ValueListenable<int> reset;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: StreetViewPanorama(panoId: widget.panoId, reset: _reset),
-        ),
-        Positioned(
-          right: 16,
-          bottom: widget.bottomInset + MediaQuery.of(context).padding.bottom,
-          child: Material(
-            color: Colors.black54,
-            shape: const CircleBorder(),
-            child: IconButton(
-              tooltip: tr('Tilbage til start'),
-              iconSize: 28,
-              padding: const EdgeInsets.all(12),
-              icon: const Icon(Icons.restart_alt_rounded, color: Colors.white),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                setState(() => _reset++);
-              },
-            ),
-          ),
-        ),
-      ],
+    return ValueListenableBuilder<int>(
+      valueListenable: reset,
+      builder: (context, n, _) => StreetViewPanorama(panoId: panoId, reset: n),
+    );
+  }
+}
+
+/// Rund knap til toplinjen: tilbage til, hvor runden startede.
+class BackToStartButton extends StatelessWidget {
+  const BackToStartButton({super.key, required this.reset});
+  final ValueNotifier<int> reset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black54,
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: tr('Tilbage til start'),
+        icon: const Icon(Icons.restart_alt_rounded, color: Colors.white),
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          reset.value++;
+        },
+      ),
     );
   }
 }

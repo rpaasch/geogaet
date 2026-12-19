@@ -402,9 +402,23 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
 }
 
 /// Street View for runden. Lukkes med et gæt (LatLng) eller uden (null).
-class _TurnRoundScreen extends StatelessWidget {
+class _TurnRoundScreen extends StatefulWidget {
   const _TurnRoundScreen({required this.state});
   final TurnState state;
+
+  @override
+  State<_TurnRoundScreen> createState() => _TurnRoundScreenState();
+}
+
+class _TurnRoundScreenState extends State<_TurnRoundScreen> {
+  TurnState get state => widget.state;
+  final _reset = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _reset.dispose();
+    super.dispose();
+  }
 
   Future<void> _guess(BuildContext context) async {
     final pos = await Navigator.of(context).push<LatLng>(
@@ -423,7 +437,9 @@ class _TurnRoundScreen extends StatelessWidget {
       body: SizedBox.expand(
         child: Stack(
           children: [
-            Positioned.fill(child: StreetViewWithReset(panoId: state.panoId!)),
+            Positioned.fill(
+              child: StreetViewWithReset(panoId: state.panoId!, reset: _reset),
+            ),
             Positioned(
               top: 0,
               left: 0,
@@ -450,6 +466,8 @@ class _TurnRoundScreen extends StatelessWidget {
                           'm': state.rounds,
                         }),
                       ),
+                      const SizedBox(width: 8),
+                      BackToStartButton(reset: _reset),
                     ],
                   ),
                 ),
