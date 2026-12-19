@@ -251,6 +251,7 @@ const _en = <String, String>{
   'Venter på de andre ({n}/{m})': 'Waiting for the others ({n}/{m})',
   'Se slutstillingen': 'See final standings',
   'Næste runde': 'Next round',
+  'Tilbage til start': 'Back to start',
   'Går videre af sig selv om {n} s': 'Continues by itself in {n} s',
   'Plonk, Plonkaroos maskot': 'Plonk, Plonkaroo’s mascot',
 };

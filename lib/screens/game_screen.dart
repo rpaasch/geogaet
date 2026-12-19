@@ -339,7 +339,7 @@ class _Round extends StatelessWidget {
       body: SizedBox.expand(
         child: Stack(
           children: [
-            Positioned.fill(child: StreetViewPanorama(panoId: client.panoId!)),
+            Positioned.fill(child: StreetViewWithReset(panoId: client.panoId!)),
             Positioned(
               top: 0,
               left: 0,

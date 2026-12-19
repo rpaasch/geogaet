@@ -12,9 +12,12 @@ const _viewType = 'geogaet/streetview';
 /// GMSPanoramaView på iOS og StreetViewPanoramaView på Android.
 /// Vejnavne er skjult, så de ikke afslører svaret.
 class StreetViewPanorama extends StatelessWidget {
-  const StreetViewPanorama({super.key, required this.panoId});
+  const StreetViewPanorama({super.key, required this.panoId, this.reset = 0});
 
   final String panoId;
+
+  /// Ændres tallet, bygges panoramaet forfra – og man står på startstedet igen.
+  final int reset;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +28,7 @@ class StreetViewPanorama extends StatelessWidget {
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       return UiKitView(
-        key: ValueKey(panoId),
+        key: ValueKey('$panoId#$reset'),
         viewType: _viewType,
         creationParams: params,
         creationParamsCodec: const StandardMessageCodec(),
@@ -36,7 +39,7 @@ class StreetViewPanorama extends StatelessWidget {
     if (defaultTargetPlatform == TargetPlatform.android) {
       // Hybrid composition, da panoramaet tegnes på en SurfaceView.
       return PlatformViewLink(
-        key: ValueKey(panoId),
+        key: ValueKey('$panoId#$reset'),
         viewType: _viewType,
         surfaceFactory: (context, controller) => AndroidViewSurface(
           controller: controller as AndroidViewController,
@@ -73,5 +76,55 @@ Future<void> provideIosApiKey(String key) async {
     } on MissingPluginException {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+  }
+}
+
+/// Street View med en knap, der sender en tilbage til, hvor runden startede.
+class StreetViewWithReset extends StatefulWidget {
+  const StreetViewWithReset({
+    super.key,
+    required this.panoId,
+    this.bottomInset = 110,
+  });
+
+  final String panoId;
+
+  /// Afstand fra bunden, så knappen ligger over "Gæt på kortet".
+  final double bottomInset;
+
+  @override
+  State<StreetViewWithReset> createState() => _StreetViewWithResetState();
+}
+
+class _StreetViewWithResetState extends State<StreetViewWithReset> {
+  int _reset = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: StreetViewPanorama(panoId: widget.panoId, reset: _reset),
+        ),
+        Positioned(
+          right: 16,
+          bottom: widget.bottomInset + MediaQuery.of(context).padding.bottom,
+          child: Material(
+            color: Colors.black54,
+            shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: tr('Tilbage til start'),
+              iconSize: 28,
+              padding: const EdgeInsets.all(12),
+              icon: const Icon(Icons.restart_alt_rounded, color: Colors.white),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                setState(() => _reset++);
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

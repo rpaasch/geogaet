@@ -423,7 +423,7 @@ class _TurnRoundScreen extends StatelessWidget {
       body: SizedBox.expand(
         child: Stack(
           children: [
-            Positioned.fill(child: StreetViewPanorama(panoId: state.panoId!)),
+            Positioned.fill(child: StreetViewWithReset(panoId: state.panoId!)),
             Positioned(
               top: 0,
               left: 0,
