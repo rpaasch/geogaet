@@ -1,8 +1,8 @@
-# Plonkaroo
+# Plonkadonk
 
-<img src="assets/icon/plonkaroo_1024.png" width="128" alt="Plonk, Plonkaroos maskot">
+<img src="assets/icon/plonkadonk_1024.png" width="128" alt="Plonk, Plonkadonks maskot">
 
-Plonkaroo er et spil, hvor du gætter, hvor i verden du står, ud fra Google Street View: alene, med venner via en spilkode eller mod tilfældige modspillere.
+Plonkadonk er et spil, hvor du gætter, hvor i verden du står, ud fra Google Street View: alene, med venner via en spilkode eller mod tilfældige modspillere.
 
 - **Regioner:** Danmark, UK, Europa og hele verden
 - **5 runder á 90 sekunder.** Jo tættere dit gæt er på, jo flere point (max 5.000 pr. runde)

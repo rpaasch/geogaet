@@ -615,7 +615,7 @@ class _Wordmark extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            'Plonkaroo',
+            'Plonkadonk',
             style: TextStyle(
               fontSize: 68,
               height: 0.95,

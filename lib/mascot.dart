@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n.dart';
 import 'theme.dart';
 
-/// Plonk – Plonkaroos maskot. Et buttet lille gråt æsel, der holder en kortnål.
+/// Plonk – Plonkadonks maskot. Et buttet lille gråt æsel, der holder en kortnål.
 class Mascot extends StatelessWidget {
   const Mascot({
     super.key,
@@ -38,7 +38,7 @@ class Mascot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: tr('Plonk, Plonkaroos maskot'),
+      label: tr('Plonk, Plonkadonks maskot'),
       image: true,
       child: CustomPaint(
         size: Size(size * 100 / 120, size),

@@ -253,5 +253,5 @@ const _en = <String, String>{
   'Næste runde': 'Next round',
   'Tilbage til start': 'Back to start',
   'Går videre af sig selv om {n} s': 'Continues by itself in {n} s',
-  'Plonk, Plonkaroos maskot': 'Plonk, Plonkaroo’s mascot',
+  'Plonk, Plonkadonks maskot': 'Plonk, Plonkadonk’s mascot',
 };

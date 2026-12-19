@@ -15,9 +15,9 @@ void main() {
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
-          await tester.pumpWidget(const PlonkarooApp());
+          await tester.pumpWidget(const PlonkadonkApp());
           await tester.pumpAndSettle();
-          expect(find.text('Plonkaroo'), findsOneWidget);
+          expect(find.text('Plonkadonk'), findsOneWidget);
           expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
           final solo = danish ? 'Spil alene' : 'Play solo';
           await tester.scrollUntilVisible(

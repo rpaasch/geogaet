@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Plonkaroos udtryk er lånt fra topografiske kort: kortpapir, højdekurver,
+/// Plonkadonks udtryk er lånt fra topografiske kort: kortpapir, højdekurver,
 /// blåt blæk og en rød nål.
 class Kort {
   static const paper = Color(0xFFEEF0E6); // kortpapir

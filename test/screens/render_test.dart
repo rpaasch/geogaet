@@ -63,7 +63,7 @@ void main() {
       tester.view.physicalSize = const Size(1170, 2532);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const PlonkarooApp());
+      await tester.pumpWidget(const PlonkadonkApp());
       await tester.pumpAndSettle();
       await expectLater(
         find.byType(MaterialApp),
