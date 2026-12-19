@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n.dart';
 import 'theme.dart';
 
-/// Plonk – Plonkaroos maskot. En buttet lille kænguru, der holder en kortnål.
+/// Plonk – Plonkaroos maskot. Et buttet lille gråt æsel, der holder en kortnål.
 class Mascot extends StatelessWidget {
   const Mascot({
     super.key,
@@ -117,9 +117,11 @@ class _MascotPainter extends CustomPainter {
   final double sad;
 
   static const _ink = Color(0xFF1C2B3A);
-  static const _fur = Color(0xFFE59A55);
-  static const _belly = Color(0xFFF7D9B4);
-  static const _pouch = Color(0xFFEDC08E);
+  // Et lille gråt æsel.
+  static const _fur = Color(0xFFA7A9B4);
+  static const _belly = Color(0xFFE9E4DC);
+  static const _muzzle = Color(0xFFEDE6DB);
+  static const _dark = Color(0xFF4B5160);
   static const _inner = Color(0xFFF2B8A0);
   static const _blush = Color(0xB3F29A8E);
 
@@ -166,20 +168,37 @@ class _MascotPainter extends CustomPainter {
   }
 
   void _tail(Canvas canvas) {
+    // Tynd hale med en dusk for enden.
     final tail = Path()
-      ..moveTo(66, 92)
-      ..cubicTo(82, 96, 92, 104, 96, 112)
-      ..cubicTo(90, 114, 80, 110, 62, 103)
+      ..moveTo(68, 94)
+      ..cubicTo(80, 96, 86, 102, 88, 110);
+    canvas.drawPath(tail, _line(5)..color = _ink);
+    canvas.drawPath(tail, _line(3)..color = _fur);
+    final tuft = Path()
+      ..moveTo(85, 106)
+      ..quadraticBezierTo(92, 109, 91, 117)
+      ..quadraticBezierTo(87, 114, 84, 117)
+      ..quadraticBezierTo(83, 111, 85, 106)
       ..close();
-    canvas.drawPath(tail, _fill(_fur));
-    canvas.drawPath(tail, _line());
+    canvas.drawPath(tuft, _fill(_dark));
+    canvas.drawPath(tuft, _line(1.6));
   }
 
   void _feet(Canvas canvas) {
-    for (final x in [38.0, 62.0]) {
-      final r = Rect.fromCenter(center: Offset(x, 110), width: 22, height: 9);
-      canvas.drawOval(r, _fill(_fur));
-      canvas.drawOval(r, _line());
+    // Små hove.
+    for (final x in [39.0, 61.0]) {
+      final leg = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(x, 105), width: 13, height: 14),
+        const Radius.circular(5),
+      );
+      canvas.drawRRect(leg, _fill(_fur));
+      canvas.drawRRect(leg, _line());
+      final hoof = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(x, 111), width: 15, height: 7),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(hoof, _fill(_dark));
+      canvas.drawRRect(hoof, _line());
     }
   }
 
@@ -187,77 +206,87 @@ class _MascotPainter extends CustomPainter {
     final body = Rect.fromCenter(
       center: const Offset(50, 86),
       width: 46,
-      height: 46,
+      height: 42,
     );
     canvas.drawOval(body, _fill(_fur));
     canvas.drawOval(body, _line());
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 89), width: 28, height: 32),
+      Rect.fromCenter(center: const Offset(50, 90), width: 26, height: 26),
       _fill(_belly),
     );
-
-    // Pungen: en lille lomme med lige overkant, så den ikke ligner en mund.
-    final pouch = Path()
-      ..moveTo(40, 93)
-      ..lineTo(60, 93)
-      ..cubicTo(60, 101, 56, 104, 50, 104)
-      ..cubicTo(44, 104, 40, 101, 40, 93)
-      ..close();
-    canvas.drawPath(pouch, _fill(_pouch));
-    canvas.drawPath(pouch, _line(1.5));
   }
 
   void _ears(Canvas canvas) {
     void ear(double x, double angle) {
       canvas.save();
-      canvas.translate(x, 30);
+      canvas.translate(x, 32);
       canvas.rotate(angle);
+      // Lange æselører med mørk spids.
       final r = Rect.fromCenter(
-        center: const Offset(0, -12),
-        width: 13,
-        height: 28,
+        center: const Offset(0, -17),
+        width: 12,
+        height: 38,
       );
       canvas.drawOval(r, _fill(_fur));
       canvas.drawOval(
-        Rect.fromCenter(center: const Offset(0, -11), width: 6, height: 18),
+        Rect.fromCenter(center: const Offset(0, -15), width: 5.5, height: 26),
         _fill(_inner),
       );
+      canvas.save();
+      canvas.clipRect(Rect.fromLTRB(-8, -40, 8, -30));
+      canvas.drawOval(r, _fill(_dark));
+      canvas.restore();
       canvas.drawOval(r, _line());
       canvas.restore();
     }
 
     // Ørerne hænger ud til siden, når Plonk er skuffet.
-    ear(37, -0.3 - sad * 0.95);
-    ear(63, 0.3 + sad * 0.95);
+    ear(38, -0.22 - sad * 1.05);
+    ear(62, 0.22 + sad * 1.05);
   }
 
   void _head(Canvas canvas) {
+    // Manken: en lille pandelok mellem ørerne.
+    final mane = Path()
+      ..moveTo(42, 31)
+      ..quadraticBezierTo(43, 21, 47, 25)
+      ..quadraticBezierTo(49, 17, 52, 24)
+      ..quadraticBezierTo(56, 19, 58, 31)
+      ..close();
+    canvas.drawPath(mane, _fill(_dark));
+    canvas.drawPath(mane, _line(1.8));
+
     final head = Rect.fromCenter(
-      center: const Offset(50, 48),
-      width: 50,
-      height: 44,
+      center: const Offset(50, 46),
+      width: 46,
+      height: 40,
     );
     canvas.drawOval(head, _fill(_fur));
     canvas.drawOval(head, _line());
 
-    // Snude med næse og lille smil.
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 58), width: 24, height: 16),
-      _fill(_belly),
+    // Den store, lyse mule med næsebor – det, der gør ham til et æsel.
+    final muzzle = Rect.fromCenter(
+      center: const Offset(50, 60),
+      width: 36,
+      height: 24,
     );
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 54), width: 6, height: 4),
-      _fill(_ink),
-    );
+    canvas.drawOval(muzzle, _fill(_muzzle));
+    canvas.drawOval(muzzle, _line());
+    for (final x in [43.5, 56.5]) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, 57), width: 4.5, height: 3.2),
+        _fill(_ink),
+      );
+    }
     // Smilet vender om, når Plonk er skuffet.
     final smile = Path()
-      ..moveTo(45.5, 59 + sad * 2.5)
-      ..quadraticBezierTo(50, 64 - sad * 8, 54.5, 59 + sad * 2.5);
+      ..moveTo(43, 64 + sad * 2.5)
+      ..quadraticBezierTo(50, 69 - sad * 8, 57, 64 + sad * 2.5);
     canvas.drawPath(smile, _line(2));
 
     // Store, blanke øjne.
-    for (final x in [39.0, 61.0]) {
-      final o = Offset(x, 46);
+    for (final x in [40.0, 60.0]) {
+      final o = Offset(x, 42);
       canvas.drawOval(
         Rect.fromCenter(center: o, width: 9, height: 11),
         _fill(_ink),
@@ -277,9 +306,9 @@ class _MascotPainter extends CustomPainter {
 
     // Tunge øjenlåg og svedperle ved skuffelse.
     if (sad > 0) {
-      for (final x in [39.0, 61.0]) {
+      for (final x in [40.0, 60.0]) {
         final lid = Rect.fromCenter(
-          center: Offset(x, 46),
+          center: Offset(x, 42),
           width: 11,
           height: 13,
         );
@@ -313,9 +342,9 @@ class _MascotPainter extends CustomPainter {
       canvas.drawPath(drop, _line(1.4)..color = _ink.withValues(alpha: sad));
     }
 
-    for (final x in [31.0, 69.0]) {
+    for (final x in [30.0, 70.0]) {
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, 55), width: 9, height: 5),
+        Rect.fromCenter(center: Offset(x, 50), width: 8, height: 4.5),
         _fill(_blush),
       );
     }
@@ -339,7 +368,7 @@ class _MascotPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Poterne tegnes ovenpå, så den højre lukker om nålens spids.
+    // Forbenene tegnes ovenpå, så det højre lukker om nålens spids.
     for (final (o, w, h) in [
       (const Offset(36, 82), 10.0, 8.0),
       (const Offset(71, 83), 11.0, 9.0),

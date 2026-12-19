@@ -27,9 +27,9 @@ void main() {
               ),
             ),
             const Positioned(
-              left: 112,
-              top: 30,
-              child: Mascot(size: 960, look: 0.3),
+              left: 120,
+              top: 62,
+              child: Mascot(size: 940, look: 0.3),
             ),
           ],
         ),

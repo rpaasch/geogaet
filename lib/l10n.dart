@@ -248,5 +248,9 @@ const _en = <String, String>{
   '{n} point': '{n} points',
   'Nu er det {names}s tur på samme sted. Du ser gættet, når det er sendt.': 'Now it’s {names}’s turn at the same spot. You’ll see their guess once it’s in.',
   'Videre': 'Continue',
+  'Venter på de andre ({n}/{m})': 'Waiting for the others ({n}/{m})',
+  'Se slutstillingen': 'See final standings',
+  'Næste runde': 'Next round',
+  'Går videre af sig selv om {n} s': 'Continues by itself in {n} s',
   'Plonk, Plonkaroos maskot': 'Plonk, Plonkaroo’s mascot',
 };

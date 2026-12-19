@@ -469,6 +469,7 @@ class _GuessMapState extends State<GuessMap>
   Offset? _downAt;
   Offset? _tapAt; // skærmpunktet for seneste tryk
   Size _mapSize = Size.zero;
+  Timer? _autoSend;
 
   /// Sat, så snart kortet er på vej til at lukke. Forhindrer at det lukkes to gange,
   /// hvilket ellers også lukkede spilskærmen bag ved (det var nedbruddet).
@@ -477,12 +478,23 @@ class _GuessMapState extends State<GuessMap>
   @override
   void initState() {
     super.initState();
+    // Løber tiden ud, mens nålen står der, sendes den – så man ikke mister gættet.
+    final d = widget.deadline;
+    if (d != null) {
+      final left =
+          d.difference(DateTime.now()) - const Duration(milliseconds: 900);
+      _autoSend = Timer(left.isNegative ? Duration.zero : left, () {
+        final p = _pending ?? _pin;
+        if (mounted && p != null) _close(p);
+      });
+    }
     widget.listenable?.addListener(_onChange);
   }
 
   @override
   void dispose() {
     widget.listenable?.removeListener(_onChange);
+    _autoSend?.cancel();
     _hop.dispose();
     super.dispose();
   }
@@ -939,7 +951,10 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    _NextBar(until: client.nextAt!, last: client.lastRound),
+                    if (client.manualNext)
+                      _ReadyButton(client: client)
+                    else if (client.nextAt != null)
+                      _NextBar(until: client.nextAt!, last: client.lastRound),
                   ],
                 ),
               ),
@@ -1136,6 +1151,88 @@ class _StandingRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// "Næste runde" – man går selv videre, når man er færdig med at kigge.
+class _ReadyButton extends StatelessWidget {
+  const _ReadyButton({required this.client});
+  final GameClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = client.iAmReady && client.readyTotal > 1;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: client.iAmReady ? null : client.ready,
+            icon: Icon(
+              client.lastRound
+                  ? Icons.emoji_events_rounded
+                  : Icons.arrow_forward_rounded,
+            ),
+            label: Text(
+              waiting
+                  ? tr('Venter på de andre ({n}/{m})', {
+                      'n': client.readyCount,
+                      'm': client.readyTotal,
+                    })
+                  : client.lastRound
+                  ? tr('Se slutstillingen')
+                  : tr('Næste runde'),
+            ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+          ),
+          if (client.nextAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _Ticker(
+                until: client.nextAt!,
+                builder: (left) => Text(
+                  tr('Går videre af sig selv om {n} s', {'n': left}),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Kort.inkSoft, fontSize: 13),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bygger igen hvert sekund med antal sekunder tilbage.
+class _Ticker extends StatefulWidget {
+  const _Ticker({required this.until, required this.builder});
+  final DateTime until;
+  final Widget Function(int left) builder;
+
+  @override
+  State<_Ticker> createState() => _TickerState();
+}
+
+class _TickerState extends State<_Ticker> {
+  late final Timer _t = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void dispose() {
+    _t.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _t;
+    final left = math.max(0, widget.until.difference(DateTime.now()).inSeconds);
+    return widget.builder(left);
   }
 }
 

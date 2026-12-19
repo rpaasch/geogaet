@@ -1,6 +1,7 @@
 import 'l10n.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -106,6 +107,12 @@ class GameClient extends ChangeNotifier {
   double? truthLng;
   List<GuessResult> results = [];
   DateTime? nextAt;
+
+  /// Resultatet venter på, at man trykker videre.
+  bool manualNext = false;
+  bool iAmReady = false;
+  int readyCount = 0;
+  int readyTotal = 0;
   bool lastRound = false;
   List<Standing> standings = [];
 
@@ -174,7 +181,7 @@ class GameClient extends ChangeNotifier {
     this.code = code.toUpperCase().trim();
     _notify();
     final uri = Uri.parse(
-      '${Config.wsUrl}/ws/room/${this.code}?name=${Uri.encodeQueryComponent(name)}',
+      '${Config.wsUrl}/ws/room/${this.code}?name=${Uri.encodeQueryComponent(name)}&manual=1',
     );
     _open(uri, _onRoomMessage);
   }
@@ -203,6 +210,14 @@ class GameClient extends ChangeNotifier {
   // ------------------------------------------------------------ handlinger
 
   void start() => _send({'type': 'start'});
+
+  /// Klar til næste runde.
+  void ready() {
+    if (iAmReady) return;
+    iAmReady = true;
+    _send({'type': 'ready'});
+    _notify();
+  }
 
   void guess(double lat, double lng) {
     if (hasGuessed) return;
@@ -288,6 +303,10 @@ class GameClient extends ChangeNotifier {
         }
       case 'pong':
         return;
+      case 'ready':
+        readyCount = msg['count'] as int;
+        readyTotal = msg['total'] as int;
+        if (msg['you'] == true) iAmReady = true;
       case 'roundResult':
         _pendingGuess = null;
         _guessCheck?.cancel();
@@ -296,7 +315,22 @@ class GameClient extends ChangeNotifier {
         truthLat = (truth['lat'] as num).toDouble();
         truthLng = (truth['lng'] as num).toDouble();
         lastRound = msg['isLast'] as bool;
-        nextAt = DateTime.now().add(const Duration(seconds: 10));
+        manualNext = msg['manual'] == true;
+        iAmReady = false;
+        readyCount = 0;
+        final next = msg['next'];
+        nextAt = next is num && next > 0
+            ? DateTime.now().add(
+                Duration(
+                  milliseconds: math.max(
+                    0,
+                    next.toInt() - DateTime.now().millisecondsSinceEpoch,
+                  ),
+                ),
+              )
+            : manualNext
+            ? null
+            : DateTime.now().add(const Duration(seconds: 10));
         results = (msg['guesses'] as List)
             .cast<Map<String, dynamic>>()
             .map(
@@ -392,7 +426,7 @@ class GameClient extends ChangeNotifier {
     _retryTimer = Timer(delay, () {
       if (_disposed) return;
       final uri = Uri.parse(
-        '${Config.wsUrl}/ws/room/$code?name=${Uri.encodeQueryComponent(name)}&pid=$playerId',
+        '${Config.wsUrl}/ws/room/$code?name=${Uri.encodeQueryComponent(name)}&manual=1&pid=$playerId',
       );
       _open(uri, _onRoomMessage);
       // Kommer der intet svar, prøver vi igen.

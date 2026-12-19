@@ -665,7 +665,12 @@ interface Player {
   score: number;
   ws: WebSocket | null;
   left?: boolean;
+  /// Nyere apps går selv videre med en "klar"-knap.
+  manual?: boolean;
 }
+
+/// Venter man på "klar" fra flere spillere, går det alligevel videre efter så lang tid.
+const READY_FALLBACK_SECONDS = 120;
 
 interface Guess {
   lat: number;
@@ -702,7 +707,8 @@ export class Room extends DurableObject<Env> {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private autoStartTimer: ReturnType<typeof setTimeout> | null = null;
   private nextId = 1;
-  private lastResult: unknown = null;
+  private lastResult: Record<string, unknown> | null = null;
+  private ready = new Set<string>();
 
   async init(config: RoomConfig): Promise<boolean> {
     const existing = await this.ctx.storage.get<RoomConfig>("config");
@@ -747,7 +753,13 @@ export class Room extends DurableObject<Env> {
     if (this.connectedCount() >= MAX_PLAYERS) return fail("Spillet er fuldt.");
 
     const name = cleanName(new URL(request.url).searchParams.get("name"));
-    const player: Player = { id: String(this.nextId++), name, score: 0, ws: server };
+    const player: Player = {
+      id: String(this.nextId++),
+      name,
+      score: 0,
+      ws: server,
+      manual: new URL(request.url).searchParams.get("manual") === "1",
+    };
     this.players.set(player.id, player);
     if (!this.hostId || !this.players.get(this.hostId)?.ws) this.hostId = player.id;
 
@@ -800,6 +812,13 @@ export class Room extends DurableObject<Env> {
       this.send(p, { type: "guessed", playerId: "", count: this.guesses.size });
     } else if (this.phase === "result" && this.lastResult) {
       this.send(p, this.lastResult);
+      const connected = [...this.players.values()].filter((q) => q.ws);
+      this.send(p, {
+        type: "ready",
+        count: connected.filter((q) => this.ready.has(q.id)).length,
+        total: connected.length,
+        you: this.ready.has(p.id),
+      });
     } else if (this.phase === "final") {
       this.send(p, {
         type: "final",
@@ -807,6 +826,16 @@ export class Room extends DurableObject<Env> {
           .map((q) => ({ playerId: q.id, name: q.name, total: q.score }))
           .sort((a, b) => b.total - a.total),
       });
+    }
+  }
+
+  private broadcastReady() {
+    const connected = [...this.players.values()].filter((p) => p.ws);
+    const count = connected.filter((p) => this.ready.has(p.id)).length;
+    this.broadcast({ type: "ready", count, total: connected.length });
+    if (connected.length > 0 && count >= connected.length) {
+      this.clearTimers();
+      this.nextRound();
     }
   }
 
@@ -859,6 +888,10 @@ export class Room extends DurableObject<Env> {
       void this.start();
     } else if (msg.type === "guess") {
       this.onGuess(player, msg.lat, msg.lng);
+    } else if (msg.type === "ready") {
+      if (this.phase !== "result") return;
+      this.ready.add(player.id);
+      this.broadcastReady();
     } else if (msg.type === "leave") {
       player.left = true;
       try {
@@ -887,6 +920,7 @@ export class Room extends DurableObject<Env> {
     }
     this.broadcastRoom();
     if (this.phase === "round" && this.allGuessed()) this.endRound();
+    if (this.phase === "result" && this.ready.size > 0) this.broadcastReady();
   }
 
   private clearTimers() {
@@ -930,6 +964,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private nextRound() {
+    if (this.phase === "round" || this.phase === "final") return;
     this.roundIndex++;
     if (this.roundIndex >= this.locations.length) {
       this.finish();
@@ -985,7 +1020,7 @@ export class Room extends DurableObject<Env> {
       index: this.roundIndex,
       total: this.locations.length,
       truth: { lat: loc.lat, lng: loc.lng },
-      next: Date.now() + RESULT_SECONDS * 1000,
+      next: 0,
       isLast,
       guesses: [...this.players.values()]
         .map((p) => {
@@ -1002,8 +1037,15 @@ export class Room extends DurableObject<Env> {
         })
         .sort((a, b) => b.points - a.points),
     };
+    // Nye apps: man trykker selv videre. Gamle apps: videre efter få sekunder.
+    this.ready.clear();
+    const connected = [...this.players.values()].filter((p) => p.ws);
+    const manual = connected.length > 0 && connected.every((p) => p.manual);
+    const wait = manual ? (connected.length > 1 ? READY_FALLBACK_SECONDS : 0) : RESULT_SECONDS;
+    this.lastResult.next = wait ? Date.now() + wait * 1000 : null;
+    this.lastResult.manual = manual;
     this.broadcast(this.lastResult);
-    this.timer = setTimeout(() => this.nextRound(), RESULT_SECONDS * 1000);
+    if (wait) this.timer = setTimeout(() => this.nextRound(), wait * 1000);
   }
 
   private finish() {
