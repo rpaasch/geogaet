@@ -41,8 +41,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) c.appResumed();
   }
 
+  // Indlæsningen vises mindst så længe, at man kan nå at se Plonk hoppe –
+  // ellers blinker den bare forbi, når serveren er hurtig.
+  static const _minLoading = Duration(milliseconds: 1600);
+  DateTime? _loadingSince;
+  Timer? _hold;
+
+  Phase _shownPhase() {
+    final p = c.phase;
+    final loadingLike = p == Phase.connecting || p == Phase.loading;
+    if (loadingLike) {
+      _loadingSince ??= DateTime.now();
+      return Phase.loading;
+    }
+    final since = _loadingSince;
+    if (since != null && p == Phase.round) {
+      final left = _minLoading - DateTime.now().difference(since);
+      if (left > Duration.zero) {
+        _hold ??= Timer(left, () {
+          _hold = null;
+          _loadingSince = null;
+          if (mounted) setState(() {});
+        });
+        return Phase.loading;
+      }
+    }
+    _loadingSince = null;
+    return p;
+  }
+
   @override
   void dispose() {
+    _hold?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     c.dispose();
     super.dispose();
@@ -87,7 +117,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               Navigator.of(context).pop();
             }
           },
-          child: switch (c.phase) {
+          child: switch (_shownPhase()) {
             Phase.connecting => _Waiting(text: tr('Forbinder …')),
             Phase.matchmaking => _Matchmaking(client: c),
             Phase.lobby => _Lobby(client: c),
