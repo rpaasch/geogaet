@@ -56,7 +56,9 @@ jobs:
 
       - name: Vis certifikatets SHA-1 (til Google-nøglens app-begrænsning)
         if: env.ANDROID_KEYSTORE_PATH != ''
-        run: keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA1|SHA-1"
+        run: |
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$SIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA-1|DN"
 
       - name: Slet signeringsnøglen
         if: always()
