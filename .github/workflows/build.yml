@@ -162,7 +162,7 @@ jobs:
           prerelease: true
           body: Skærmbilleder fra seneste emulator-test af `${{ github.sha }}` på ${{ matrix.leg }}.
           files: |
-            shots/steps/*.png
+            shots/steps/*
             play.log
 
   ios:
