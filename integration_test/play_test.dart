@@ -1,0 +1,65 @@
+// Spiller en runde på en Android-emulator i CI.
+// Workflowet tager skærmbilleder med adb undervejs; testen skriver STEP-linjer,
+// så billederne kan sættes i forhold til, hvor langt den er nået.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:geogaet/l10n.dart';
+import 'package:geogaet/main.dart' as app;
+
+Future<void> step(WidgetTester tester, String name, {int seconds = 4}) async {
+  // ignore: avoid_print
+  print('STEP $name');
+  for (var i = 0; i < seconds * 4; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+Future<bool> waitFor(WidgetTester tester, Finder f, {int seconds = 40}) async {
+  for (var i = 0; i < seconds * 4; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+    if (f.evaluate().isNotEmpty) return true;
+  }
+  return false;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('spil en runde alene', (tester) async {
+    SharedPreferences.setMockInitialValues({'name': 'Robot'});
+    forceLanguage(danish: true);
+    app.main();
+    await step(tester, '01-forside', seconds: 6);
+
+    final solo = find.text('Spil alene');
+    await tester.scrollUntilVisible(solo, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(solo);
+    await step(tester, '02-indlaeser', seconds: 2);
+
+    expect(await waitFor(tester, find.text('Gæt på kortet')), isTrue, reason: 'ingen runde');
+    await step(tester, '03-streetview', seconds: 10);
+
+    await tester.tap(find.text('Gæt på kortet'));
+    await step(tester, '04-kort', seconds: 6);
+
+    // Tryk midt på kortet – Plonk hopper derhen og planter nålen.
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    await step(tester, '05-plonk-hopper', seconds: 1);
+    await step(tester, '06-naal-plantet', seconds: 3);
+
+    final confirm = find.text('Bekræft gæt');
+    if (confirm.evaluate().isNotEmpty) {
+      await tester.tap(confirm);
+      expect(await waitFor(tester, find.text('Næste runde')), isTrue, reason: 'intet resultat');
+      await step(tester, '07-resultat', seconds: 6);
+    } else {
+      // ignore: avoid_print
+      print('STEP tryk-paa-kortet-gav-ingen-naal');
+      await step(tester, '07-ingen-naal', seconds: 2);
+    }
+  });
+}

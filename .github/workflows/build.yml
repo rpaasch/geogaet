@@ -16,8 +16,6 @@ concurrency:
 jobs:
   android:
     name: Android (APK)
-    # Sat på pause: kører kun, når workflowet startes manuelt (Actions → Byg apps → Run workflow).
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -64,12 +62,12 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
-      - run: mv build/app/outputs/flutter-apk/app-release.apk geogaet.apk
+      - run: mv build/app/outputs/flutter-apk/app-release.apk plonkadonk.apk
 
       - uses: actions/upload-artifact@v5
         with:
-          name: geogaet-android
-          path: geogaet.apk
+          name: plonkadonk-android
+          path: plonkadonk.apk
 
       - name: Læg APK'en på udgivelsen "nyeste"
         if: github.ref == 'refs/heads/main'
@@ -80,8 +78,54 @@ jobs:
           prerelease: true
           body: |
             Automatisk build af `${{ github.sha }}`.
-            Android: hent `geogaet.apk` på telefonen og installér den.
-          files: geogaet.apk
+            Android: hent `plonkadonk.apk` på telefonen og installér den.
+          files: plonkadonk.apk
+
+  android-play:
+    name: Android (emulator-test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Slå hardware-acceleration til for emulatoren
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - run: flutter pub get
+
+      - name: Spil en runde på emulatoren
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_ANDROID || secrets.MAPS_API_KEY }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: ./ci/android_play.sh
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-skaermbilleder
+          path: |
+            shots/steps
+            play.log
 
   ios:
     name: iOS (TestFlight)
