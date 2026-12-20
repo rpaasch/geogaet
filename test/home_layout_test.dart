@@ -11,7 +11,7 @@ void main() {
         'Forsiden passer på ${size.width}x${size.height} (${danish ? 'da' : 'en'})',
         (tester) async {
           forceLanguage(danish: danish);
-          SharedPreferences.setMockInitialValues({});
+          SharedPreferences.setMockInitialValues({'asked_name': true});
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
@@ -39,4 +39,17 @@ void main() {
       );
     }
   }
+
+  testWidgets('første start spørger efter fornavnet', (tester) async {
+    forceLanguage(danish: true);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const PlonkadonkApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Hej! Hvad er dit fornavn?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Maja');
+    await tester.tap(find.text('Gem'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Hej, Maja'), findsOneWidget);
+  });
 }

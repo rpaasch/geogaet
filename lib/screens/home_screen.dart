@@ -44,6 +44,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _loadTurns();
   }
 
+  /// Easter egg: spørg efter navnet, hvis det mangler, og åbn så gaven.
+  Future<void> _surprise() async {
+    if (_name.text.trim().isEmpty) {
+      await _editName();
+      if (_name.text.trim().isEmpty || !mounted) return;
+    }
+    await showGiftSurprise(context, name: _name.text.trim());
+  }
+
   Future<void> _openFriends() async {
     if (_name.text.trim().isEmpty) {
       await _editName();
@@ -230,6 +239,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _rounds = prefs.getInt('rounds') ?? 5;
         _seconds = prefs.getInt('seconds') ?? 90;
       });
+      // Første gang appen åbnes: spørg efter fornavnet (kun én gang).
+      if (_name.text.isEmpty && prefs.getBool('asked_name') != true) {
+        prefs.setBool('asked_name', true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _editName(welcome: true);
+        });
+      }
     });
   }
 
@@ -277,25 +293,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     c.createAndJoin();
   }
 
-  Future<void> _editName() async {
+  Future<void> _editName({bool welcome = false}) async {
     final ctrl = TextEditingController(text: _name.text);
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Kort.paper,
-        title: Text(tr('Hvad hedder du?')),
+        icon: welcome ? const Mascot(size: 96) : null,
+        title: Text(
+          welcome
+              ? tr('Hej! Hvad er dit fornavn?')
+              : tr('Hvad er dit fornavn?'),
+        ),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           inputFormatters: [LengthLimitingTextInputFormatter(20)],
-          decoration: InputDecoration(hintText: tr('Dit navn')),
+          decoration: InputDecoration(hintText: tr('Fornavn')),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Annullér')),
+            child: Text(welcome ? tr('Senere') : tr('Annullér')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
@@ -587,12 +608,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 13, color: Kort.inkSoft),
                   ),
                   const SizedBox(height: 40),
-                  const Center(child: _Credit()),
+                  Center(child: _Credit(onSecret: _surprise)),
                 ];
                 // Bred skærm (fx iPhone Duo udfoldet): Plonk og navnet til venstre,
                 // alle valg samlet på et "kortbord" til højre.
                 if (box.maxWidth >= 860 && box.maxHeight >= 560) {
                   return _WideHome(
+                    credit: _Credit(onSecret: _surprise),
                     topRow: topRow,
                     hero: [
                       const _Wordmark(fontSize: 104, mascot: 190),
@@ -765,7 +787,9 @@ class _WideHome extends StatelessWidget {
     required this.topRow,
     required this.hero,
     required this.panel,
+    required this.credit,
   });
+  final Widget credit;
   final Widget topRow;
   final List<Widget> hero;
   final List<Widget> panel;
@@ -823,7 +847,7 @@ class _WideHome extends StatelessWidget {
                   ],
                 ),
               ),
-              const _Credit(),
+              credit,
             ],
           ),
         ),
@@ -1103,7 +1127,10 @@ class _ModeTile extends StatelessWidget {
 
 /// "Lavet af rpaasch" – diskret i bunden. Tryk 7 gange for en overraskelse.
 class _Credit extends StatefulWidget {
-  const _Credit();
+  const _Credit({required this.onSecret});
+
+  /// Kaldes efter 7 tryk.
+  final VoidCallback onSecret;
 
   @override
   State<_Credit> createState() => _CreditState();
@@ -1123,7 +1150,7 @@ class _CreditState extends State<_Credit> {
     if (_taps >= 4 && _taps < 7) HapticFeedback.selectionClick();
     if (_taps >= 7) {
       _taps = 0;
-      showGiftSurprise(context);
+      widget.onSecret();
     }
   }
 

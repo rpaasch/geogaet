@@ -9,7 +9,11 @@ import 'theme.dart';
 
 /// Easter egg: hele skærmen bliver til en gave, der åbner sig – og ud
 /// springer Plonk. I december er det en julegave med sne og nissehue.
-Future<void> showGiftSurprise(BuildContext context, {DateTime? now}) {
+Future<void> showGiftSurprise(
+  BuildContext context, {
+  String name = '',
+  DateTime? now,
+}) {
   final christmas = (now ?? DateTime.now()).month == 12;
   HapticFeedback.heavyImpact();
   return showGeneralDialog<void>(
@@ -17,15 +21,17 @@ Future<void> showGiftSurprise(BuildContext context, {DateTime? now}) {
     barrierDismissible: false,
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 250),
-    pageBuilder: (context, _, _) => _GiftScreen(christmas: christmas),
+    pageBuilder: (context, _, _) =>
+        _GiftScreen(christmas: christmas, name: name.trim()),
     transitionBuilder: (context, anim, _, child) =>
         FadeTransition(opacity: anim, child: child),
   );
 }
 
 class _GiftScreen extends StatefulWidget {
-  const _GiftScreen({required this.christmas});
+  const _GiftScreen({required this.christmas, required this.name});
   final bool christmas;
+  final String name;
 
   @override
   State<_GiftScreen> createState() => _GiftScreenState();
@@ -168,7 +174,16 @@ class _GiftScreenState extends State<_GiftScreen>
                       child: Column(
                         children: [
                           Text(
-                            xmas ? tr('Glædelig jul!') : tr('Overraskelse!'),
+                            widget.name.isEmpty
+                                ? (xmas
+                                      ? tr('Glædelig jul!')
+                                      : tr('Overraskelse!'))
+                                : tr(
+                                    xmas
+                                        ? 'Glædelig jul, {name}!'
+                                        : 'Overraskelse, {name}!',
+                                    {'name': widget.name},
+                                  ),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 44,
@@ -179,9 +194,7 @@ class _GiftScreenState extends State<_GiftScreen>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            xmas
-                                ? tr('Fra Plonk og rpaasch')
-                                : tr('Du fandt Plonks hemmelige gave'),
+                            tr('Fra Rasmus'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 18,
