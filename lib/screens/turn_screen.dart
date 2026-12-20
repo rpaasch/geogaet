@@ -543,7 +543,7 @@ class _TurnRoundResult extends StatelessWidget {
           points: [pos, truth],
           width: 4,
           color: me ? Kort.pin : Kort.ink.withValues(alpha: 0.6),
-          patterns: [PatternItem.dash(14), PatternItem.gap(8)],
+          patterns: _dashes(pos, truth),
         ),
       );
     }

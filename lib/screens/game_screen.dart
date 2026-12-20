@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -788,7 +789,7 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
           points: [pos, truth],
           width: 4,
           color: me ? Kort.pin : Kort.ink.withValues(alpha: 0.6),
-          patterns: [PatternItem.dash(14), PatternItem.gap(8)],
+          patterns: _dashes(pos, truth),
         ),
       );
     }
@@ -1351,6 +1352,33 @@ Future<void> _showBoth(
   } catch (_) {
     // Kortet er måske allerede lukket – så er der intet at zoome.
   }
+}
+
+/// Stiplet linje mellem gæt og facit.
+/// På Android måles stregerne i pixels, men på iPhone i *meter*. En linje
+/// tværs over jorden blev derfor til over en halv million streger, og så
+/// lukkede iPhonen appen. På iPhone deles linjen i stedet i ca. 40 streger,
+/// uanset hvor lang den er.
+List<PatternItem> _dashes(LatLng a, LatLng b) {
+  if (defaultTargetPlatform != TargetPlatform.iOS) {
+    return [PatternItem.dash(14), PatternItem.gap(8)];
+  }
+  final meters = _distanceKm(a, b) * 1000;
+  final dash = math.max(20.0, meters / 64);
+  return [PatternItem.dash(dash), PatternItem.gap(dash * 0.6)];
+}
+
+double _distanceKm(LatLng a, LatLng b) {
+  const r = 6371.0;
+  final p = math.pi / 180;
+  final dLat = (b.latitude - a.latitude) * p;
+  final dLng = (b.longitude - a.longitude) * p;
+  final h =
+      math.pow(math.sin(dLat / 2), 2) +
+      math.cos(a.latitude * p) *
+          math.cos(b.latitude * p) *
+          math.pow(math.sin(dLng / 2), 2);
+  return 2 * r * math.asin(math.min(1.0, math.sqrt(h)));
 }
 
 LatLngBounds _bounds(List<LatLng> pts) {
