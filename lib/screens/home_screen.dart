@@ -451,6 +451,72 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 );
+                final customCard = _RegionCard(
+                  title: _areas.isEmpty
+                      ? tr('Egne områder')
+                      : AreaSelection.summary(_areas),
+                  subtitle: _areas.isEmpty
+                      ? tr('Vælg kommuner eller postnumre')
+                      : _areas.length == 1
+                      ? tr('Tryk igen for at ændre')
+                      : _areas.map((a) => a.name).join(', '),
+                  selected: _region == 'custom',
+                  trailing: const PinIcon(size: 30),
+                  onTap: () {
+                    if (_region == 'custom' || _areas.isEmpty) {
+                      _pickAreas();
+                    } else {
+                      setState(() => _region = 'custom');
+                    }
+                  },
+                );
+                final roundsPicker = _Segmented<int>(
+                  values: const [3, 5, 10],
+                  selected: _rounds,
+                  label: (v) => '$v',
+                  onSelected: (v) => setState(() => _rounds = v),
+                );
+                final timePicker = _Segmented<int>(
+                  values: const [0, 30, 60, 90, 120],
+                  selected: _seconds,
+                  label: (v) => v == 0 ? tr('Fri') : '$v s',
+                  onSelected: (v) => setState(() => _seconds = v),
+                );
+                final soloButton = FilledButton.icon(
+                  onPressed: _solo,
+                  icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                  label: Text(tr('Spil alene')),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(60),
+                  ),
+                );
+                final modeRow = Row(
+                  children: [
+                    Expanded(
+                      child: _ModeTile(
+                        icon: Icons.group_add_rounded,
+                        label: tr('Spil med venner'),
+                        onTap: _invite,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _ModeTile(
+                        icon: Icons.pin_rounded,
+                        label: tr('Har en kode'),
+                        onTap: _join,
+                      ),
+                    ),
+                  ],
+                );
+                final randomButton = TextButton.icon(
+                  onPressed: _random,
+                  icon: const Icon(Icons.public_rounded),
+                  label: Text(tr('Find tilfældige modspillere')),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                );
                 final left = <Widget>[
                   const SizedBox(height: 4),
                   const _Wordmark(),
@@ -498,82 +564,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                   ),
                   const SizedBox(height: 10),
-                  _RegionCard(
-                    title: _areas.isEmpty
-                        ? tr('Egne områder')
-                        : AreaSelection.summary(_areas),
-                    subtitle: _areas.isEmpty
-                        ? tr('Vælg kommuner eller postnumre')
-                        : _areas.length == 1
-                        ? tr('Tryk igen for at ændre')
-                        : _areas.map((a) => a.name).join(', '),
-                    selected: _region == 'custom',
-                    trailing: const PinIcon(size: 30),
-                    onTap: () {
-                      if (_region == 'custom' || _areas.isEmpty) {
-                        _pickAreas();
-                      } else {
-                        setState(() => _region = 'custom');
-                      }
-                    },
-                  ),
+                  customCard,
                 ];
                 final right = <Widget>[
                   _Heading(tr('Runder')),
                   const SizedBox(height: 10),
-                  _Segmented<int>(
-                    values: const [3, 5, 10],
-                    selected: _rounds,
-                    label: (v) => '$v',
-                    onSelected: (v) => setState(() => _rounds = v),
-                  ),
+                  roundsPicker,
                   const SizedBox(height: 18),
                   _Heading(tr('Tid pr. runde')),
                   const SizedBox(height: 10),
-                  _Segmented<int>(
-                    values: const [0, 30, 60, 90, 120],
-                    selected: _seconds,
-                    label: (v) => v == 0 ? tr('Fri') : '$v s',
-                    onSelected: (v) => setState(() => _seconds = v),
-                  ),
+                  timePicker,
                   const SizedBox(height: 28),
-                  FilledButton.icon(
-                    onPressed: _solo,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 28),
-                    label: Text(tr('Spil alene')),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(60),
-                    ),
-                  ),
+                  soloButton,
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _ModeTile(
-                          icon: Icons.group_add_rounded,
-                          label: tr('Spil med venner'),
-                          onTap: _invite,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _ModeTile(
-                          icon: Icons.pin_rounded,
-                          label: tr('Har en kode'),
-                          onTap: _join,
-                        ),
-                      ),
-                    ],
-                  ),
+                  modeRow,
                   const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: _random,
-                    icon: const Icon(Icons.public_rounded),
-                    label: Text(tr('Find tilfældige modspillere')),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                  ),
+                  randomButton,
                   Text(
                     tr('Tilfældige spil kører altid 5 runder med 90 sekunder.'),
                     textAlign: TextAlign.center,
@@ -582,45 +588,109 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 48),
                   const _Credit(),
                 ];
-                // Bred skærm (fx iPhone Duo udfoldet): to kolonner side om side.
-                if (box.maxWidth >= 860) {
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
-                        child: Column(
+                // Bred skærm (fx iPhone Duo udfoldet): Plonk og navnet til venstre,
+                // alle valg samlet på et "kortbord" til højre.
+                if (box.maxWidth >= 860 && box.maxHeight >= 560) {
+                  return _WideHome(
+                    topRow: topRow,
+                    hero: [
+                      const _Wordmark(fontSize: 104, mascot: 190),
+                      const SizedBox(height: 10),
+                      Text(
+                        tr('Hvor i verden står du?'),
+                        style: TextStyle(
+                          fontSize: 24,
+                          color: Kort.inkSoft,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (_turns.isNotEmpty) ...[
+                        const SizedBox(height: 28),
+                        _Heading(tr('Dine spil på skift')),
+                        const SizedBox(height: 10),
+                        for (final (ref, st) in _turns.take(3))
+                          _TurnTile(
+                            code: ref.code,
+                            state: st,
+                            onTap: () => _openTurn(ref),
+                          ),
+                      ],
+                    ],
+                    panel: [
+                      _Heading(tr('Hvor vil du hen?')),
+                      const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            topRow,
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: ListView(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 32,
-                                      ),
-                                      children: left,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 48),
-                                  Expanded(
-                                    child: ListView(
-                                      padding: const EdgeInsets.only(
-                                        top: 40,
-                                        bottom: 32,
-                                      ),
-                                      children: right,
-                                    ),
-                                  ),
-                                ],
+                            for (final (k, r) in regions.take(3).indexed) ...[
+                              if (k > 0) const SizedBox(width: 10),
+                              Expanded(
+                                child: _RegionCard(
+                                  title: r.label,
+                                  selected: r.id == _region,
+                                  onTap: () => setState(() => _region = r.id),
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final r in regions.skip(3)) ...[
+                              Expanded(
+                                child: _RegionCard(
+                                  title: r.label,
+                                  selected: r.id == _region,
+                                  onTap: () => setState(() => _region = r.id),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(flex: 2, child: customCard),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Heading(tr('Runder')),
+                                const SizedBox(height: 10),
+                                roundsPicker,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Heading(tr('Tid pr. runde')),
+                                const SizedBox(height: 10),
+                                timePicker,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      soloButton,
+                      const SizedBox(height: 12),
+                      modeRow,
+                      const SizedBox(height: 4),
+                      randomButton,
+                    ],
                   );
                 }
                 return Center(
@@ -647,39 +717,122 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 }
 
 class _Wordmark extends StatelessWidget {
-  const _Wordmark();
+  const _Wordmark({this.fontSize = 68, this.mascot = 118});
+  final double fontSize;
+  final double mascot;
 
   @override
   Widget build(BuildContext context) {
-    // Plonk står og hopper oven på navnet.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Transform.translate(
-              offset: const Offset(0, 14),
-              child: const Mascot(size: 118),
+    // Plonk står og hopper oven på det sidste "k" – også når navnet skaleres ned.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: EdgeInsets.only(right: fontSize * 0.05),
+                child: Transform.translate(
+                  offset: Offset(0, mascot * 0.12),
+                  child: Mascot(size: mascot),
+                ),
+              ),
             ),
+            Text(
+              'Plonkadonk',
+              style: TextStyle(
+                fontSize: fontSize,
+                height: 0.95,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -fontSize * 0.037,
+                color: Kort.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opstillingen til brede skærme.
+class _WideHome extends StatelessWidget {
+  const _WideHome({
+    required this.topRow,
+    required this.hero,
+    required this.panel,
+  });
+  final Widget topRow;
+  final List<Widget> hero;
+  final List<Widget> panel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1240),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(40, 16, 40, 20),
+          child: Column(
+            children: [
+              topRow,
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 40, bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ...hero,
+                              const SizedBox(height: 36),
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: _Credit(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(26, 24, 26, 14),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(color: Kort.ink, width: 2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Kort.ink.withValues(alpha: 0.10),
+                                  offset: const Offset(6, 8),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: panel,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        const FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Plonkadonk',
-            style: TextStyle(
-              fontSize: 68,
-              height: 0.95,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -2.5,
-              color: Kort.ink,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
