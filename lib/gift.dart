@@ -155,23 +155,20 @@ class _GiftScreenState extends State<_GiftScreen>
                             ),
                             // Til/fra-kortet hænger i båndet og svinger lidt.
                             Positioned(
-                              left: box * 0.57,
-                              bottom: box * 0.72 - box * 0.06,
+                              left: box * 0.6 - box * 0.22,
+                              top: box * 0.92,
                               child: Opacity(
                                 opacity: text,
                                 child: Transform.rotate(
-                                  alignment: Alignment.topLeft,
+                                  alignment: Alignment.topCenter,
                                   angle:
-                                      0.22 +
+                                      0.18 +
                                       math.sin(_loop.value * math.pi * 2) *
                                           0.05,
-                                  child: FractionalTranslation(
-                                    translation: const Offset(0, 1),
-                                    child: _GiftTag(
-                                      width: box * 0.42,
-                                      to: widget.name,
-                                      christmas: xmas,
-                                    ),
+                                  child: _GiftTag(
+                                    width: box * 0.44,
+                                    to: widget.name,
+                                    christmas: xmas,
                                   ),
                                 ),
                               ),
@@ -316,9 +313,7 @@ class _TagPainter extends CustomPainter {
       ..lineTo(0, h)
       ..lineTo(0, cut)
       ..close();
-    // Mærket hænger ned fra hullet øverst i midten.
     canvas.save();
-    canvas.translate(-w / 2, 0);
     canvas.drawPath(
       shape.shift(const Offset(2, 3)),
       Paint()..color = Colors.black.withValues(alpha: 0.18),
