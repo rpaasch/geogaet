@@ -60,4 +60,4 @@ Kilder: kommunegrænser fra DAGI og postnumre (uden havområder) fra DAWA, begge
 
 Plonk er et buttet lille gråt æsel med en kortnål, tegnet i kode (`lib/mascot.dart`). App-ikonet renderes med `flutter test --update-goldens --tags screens --run-skipped test/screens/icon_render_test.dart`.
 
-Lavet af rpaasch.
+Lavet med ❤️ i Dyssegård.

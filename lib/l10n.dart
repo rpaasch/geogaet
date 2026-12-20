@@ -204,7 +204,7 @@ const _en = <String, String>{
       'Random games always have 5 rounds of 90 seconds.',
   'Skriv dit navn': 'Enter your name',
   'Hej, {name}': 'Hi, {name}',
-  'Lavet af ': 'Made by ',
+  'Lavet med ❤️ i Dyssegård': 'Made with ❤️ in Dyssegård',
   'Spil {code}': 'Game {code}',
   'Mod {names} · {region}': 'Vs {names} · {region}',
   'Kunne ikke hente status': 'Couldn’t load status',

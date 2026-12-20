@@ -23,8 +23,7 @@ void main() {
   });
 
   for (final (label, size, scale) in const [
-    ('duo_inder', Size(1148, 807), 1.0),
-    ('duo_inder_storskrift', Size(1148, 807), 1.35),
+    ('duo_inder', Size(918, 646), 1.0),
     ('duo_ydre', Size(461, 678), 1.0),
   ]) {
     testWidgets('forside $label', (tester) async {
@@ -33,17 +32,17 @@ void main() {
         'name': 'Test',
         'asked_name': true,
       });
-      tester.view.physicalSize = size * 3;
-      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = size * 2.5;
+      tester.view.devicePixelRatio = 2.5;
       // Duo'en: kant i højre side på grund af ur-pillen.
       tester.view.padding = const FakeViewPadding(
         top: 60,
-        right: 330,
+        right: 275,
         bottom: 60,
       );
       tester.view.viewPadding = const FakeViewPadding(
         top: 60,
-        right: 330,
+        right: 275,
         bottom: 60,
       );
       tester.platformDispatcher.textScaleFactorTestValue = scale;

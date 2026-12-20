@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../insets.dart';
 import '../l10n.dart';
 
@@ -814,7 +816,7 @@ class _WideHome extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        flex: 5,
+                        flex: 4,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -851,8 +853,9 @@ class _WideHome extends StatelessWidget {
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: SizedBox(
-                                  // Plads til skyggen i højre side.
-                                  width: c.maxWidth - 8,
+                                  // Panelet tegnes mindst 560 bredt og skaleres
+                                  // ned som helhed, så tekster aldrig klippes.
+                                  width: math.max(c.maxWidth - 8, 560),
                                   child: Container(
                                     padding: const EdgeInsets.fromLTRB(
                                       24,
@@ -1172,7 +1175,7 @@ class _ModeTile extends StatelessWidget {
   }
 }
 
-/// "Lavet af rpaasch" – diskret i bunden. Tryk 7 gange for en overraskelse.
+/// "Lavet med ❤️ i Dyssegård" – diskret i bunden. Tryk 7 gange for en overraskelse.
 class _Credit extends StatefulWidget {
   const _Credit({required this.onSecret});
 
@@ -1214,13 +1217,7 @@ class _CreditState extends State<_Credit> {
               fontSize: 12,
               color: Kort.inkSoft.withValues(alpha: 0.55),
             ),
-            children: [
-              TextSpan(text: tr('Lavet af ')),
-              const TextSpan(
-                text: 'rpaasch',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ],
+            text: tr('Lavet med ❤️ i Dyssegård'),
           ),
         ),
       ),
