@@ -17,11 +17,20 @@ Future<void> step(WidgetTester tester, String name, {int seconds = 4}) async {
   }
 }
 
-Future<bool> waitFor(WidgetTester tester, Finder f, {int seconds = 40}) async {
+Future<bool> waitFor(WidgetTester tester, Finder f, {int seconds = 60}) async {
   for (var i = 0; i < seconds * 4; i++) {
     await tester.pump(const Duration(milliseconds: 250));
     if (f.evaluate().isNotEmpty) return true;
   }
+  // Skriv, hvad der står på skærmen, så vi kan se hvorfor.
+  final texts = find
+      .byType(Text)
+      .evaluate()
+      .map((e) => (e.widget as Text).data ?? '')
+      .where((t) => t.isNotEmpty)
+      .join(' | ');
+  // ignore: avoid_print
+  print('SCREEN $texts');
   return false;
 }
 

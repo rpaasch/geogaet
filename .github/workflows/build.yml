@@ -127,6 +127,19 @@ jobs:
             shots/steps
             play.log
 
+      # Offentligt, så billederne kan ses uden login.
+      - name: Læg skærmbillederne på udgivelsen "android-test"
+        if: always() && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-test
+          name: Android-test (skærmbilleder)
+          prerelease: true
+          body: Skærmbilleder fra seneste emulator-test af `${{ github.sha }}`.
+          files: |
+            shots/steps/*.png
+            flutter.log
+
   ios:
     name: iOS (TestFlight)
     timeout-minutes: 60
