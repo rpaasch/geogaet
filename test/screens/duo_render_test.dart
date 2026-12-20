@@ -25,6 +25,7 @@ void main() {
 
   for (final (label, size, scale) in const [
     ('duo_inder', Size(918, 646), 1.0),
+    ('pixel_fold', Size(841, 701), 1.0),
     ('duo_ydre', Size(461, 678), 1.0),
   ]) {
     testWidgets('forside $label', (tester) async {

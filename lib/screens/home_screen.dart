@@ -620,19 +620,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ];
                 // Bred skærm (fx iPhone Duo udfoldet): Plonk og navnet til venstre,
                 // alle valg samlet på et "kortbord" til højre.
-                if (box.maxWidth >= 860 && box.maxHeight >= 560) {
+                if (box.maxWidth >= 720 && box.maxHeight >= 520) {
                   return _WideHome(
                     credit: _Credit(onSecret: _surprise),
                     topRow: topRow,
                     hero: [
                       const _Wordmark(fontSize: 104, mascot: 190),
                       const SizedBox(height: 10),
-                      Text(
-                        tr('Hvor i verden står du?'),
-                        style: TextStyle(
-                          fontSize: 24,
-                          color: Kort.inkSoft,
-                          height: 1.3,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          tr('Hvor i verden står du?'),
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 24,
+                            color: Kort.inkSoft,
+                            height: 1.3,
+                          ),
                         ),
                       ),
                       if (_turns.isNotEmpty) ...[

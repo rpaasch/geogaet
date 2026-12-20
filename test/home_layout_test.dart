@@ -20,19 +20,25 @@ void main() {
           expect(find.text('Plonkadonk'), findsOneWidget);
           expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
           final solo = danish ? 'Spil alene' : 'Play solo';
-          await tester.scrollUntilVisible(
-            find.text(solo),
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
+          // Brede skærme viser alt uden at scrolle.
+          if (find.text(solo).hitTestable().evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(solo),
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           expect(find.text(solo), findsOneWidget);
-          await tester.scrollUntilVisible(
-            find.text(
-              danish ? 'Find tilfældige modspillere' : 'Find random opponents',
-            ),
-            200,
-            scrollable: find.byType(Scrollable).first,
+          final random = find.text(
+            danish ? 'Find tilfældige modspillere' : 'Find random opponents',
           );
+          if (random.hitTestable().evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              random,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           expect(find.text(danish ? 'Fri' : 'None'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
