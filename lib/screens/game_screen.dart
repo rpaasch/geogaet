@@ -1,3 +1,4 @@
+import '../insets.dart';
 import '../l10n.dart';
 
 import 'dart:async';
@@ -364,7 +365,13 @@ class _RoundState extends State<_Round> {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  // Hold timeren fri af ur-pillen på iPhone Duo.
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    12,
+                    12 + PillInset.of(context),
+                    12,
+                  ),
                   child: Row(
                     children: [
                       Material(

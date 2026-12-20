@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
+import 'insets.dart';
 import 'screens/home_screen.dart';
 import 'street_view.dart';
 import 'theme.dart';
@@ -20,6 +21,7 @@ class PlonkadonkApp extends StatelessWidget {
       title: 'Plonkadonk',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      builder: (context, child) => PillInset.wrap(context, child!),
       home: const HomeScreen(),
     );
   }

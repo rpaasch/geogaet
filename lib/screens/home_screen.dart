@@ -1,3 +1,4 @@
+import '../insets.dart';
 import '../l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -428,162 +429,215 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: _NameChip(name: name, onTap: _editName),
-                        ),
-                        const SizedBox(width: 8),
-                        TextButton.icon(
-                          onPressed: _openFriends,
-                          icon: const Icon(Icons.people_alt_rounded),
-                          label: Text(tr('Venner')),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const _Wordmark(),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('Hvor i verden står du?'),
-                      style: TextStyle(
-                        fontSize: 19,
-                        color: Kort.inkSoft,
-                        height: 1.3,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final topRow = Padding(
+                  padding: EdgeInsets.only(right: PillInset.of(context)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: _NameChip(name: name, onTap: _editName),
                       ),
-                    ),
-                    if (_turns.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      _Heading(tr('Dine spil på skift')),
-                      const SizedBox(height: 10),
-                      for (final (ref, st) in _turns)
-                        _TurnTile(
-                          code: ref.code,
-                          state: st,
-                          onTap: () => _openTurn(ref),
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: _openFriends,
+                        icon: const Icon(Icons.people_alt_rounded),
+                        label: Text(tr('Venner')),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 44),
                         ),
+                      ),
                     ],
-                    const SizedBox(height: 28),
-                    _Heading(tr('Hvor vil du hen?')),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, c) {
-                        final w = (c.maxWidth - 10) / 2;
-                        return Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            for (final r in regions)
-                              SizedBox(
-                                width: w,
-                                child: _RegionCard(
-                                  title: r.label,
-                                  selected: r.id == _region,
-                                  onTap: () => setState(() => _region = r.id),
-                                ),
-                              ),
-                          ],
-                        );
-                      },
+                  ),
+                );
+                final left = <Widget>[
+                  const SizedBox(height: 4),
+                  const _Wordmark(),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr('Hvor i verden står du?'),
+                    style: TextStyle(
+                      fontSize: 19,
+                      color: Kort.inkSoft,
+                      height: 1.3,
                     ),
-                    const SizedBox(height: 10),
-                    _RegionCard(
-                      title: _areas.isEmpty
-                          ? tr('Egne områder')
-                          : AreaSelection.summary(_areas),
-                      subtitle: _areas.isEmpty
-                          ? tr('Vælg kommuner eller postnumre')
-                          : _areas.length == 1
-                          ? tr('Tryk igen for at ændre')
-                          : _areas.map((a) => a.name).join(', '),
-                      selected: _region == 'custom',
-                      trailing: const PinIcon(size: 30),
-                      onTap: () {
-                        if (_region == 'custom' || _areas.isEmpty) {
-                          _pickAreas();
-                        } else {
-                          setState(() => _region = 'custom');
-                        }
-                      },
-                    ),
+                  ),
+                  if (_turns.isNotEmpty) ...[
                     const SizedBox(height: 24),
-                    _Heading(tr('Runder')),
+                    _Heading(tr('Dine spil på skift')),
                     const SizedBox(height: 10),
-                    _Segmented<int>(
-                      values: const [3, 5, 10],
-                      selected: _rounds,
-                      label: (v) => '$v',
-                      onSelected: (v) => setState(() => _rounds = v),
+                    for (final (ref, st) in _turns)
+                      _TurnTile(
+                        code: ref.code,
+                        state: st,
+                        onTap: () => _openTurn(ref),
+                      ),
+                  ],
+                  const SizedBox(height: 28),
+                  _Heading(tr('Hvor vil du hen?')),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, c) {
+                      final w = (c.maxWidth - 10) / 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final r in regions)
+                            SizedBox(
+                              width: w,
+                              child: _RegionCard(
+                                title: r.label,
+                                selected: r.id == _region,
+                                onTap: () => setState(() => _region = r.id),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _RegionCard(
+                    title: _areas.isEmpty
+                        ? tr('Egne områder')
+                        : AreaSelection.summary(_areas),
+                    subtitle: _areas.isEmpty
+                        ? tr('Vælg kommuner eller postnumre')
+                        : _areas.length == 1
+                        ? tr('Tryk igen for at ændre')
+                        : _areas.map((a) => a.name).join(', '),
+                    selected: _region == 'custom',
+                    trailing: const PinIcon(size: 30),
+                    onTap: () {
+                      if (_region == 'custom' || _areas.isEmpty) {
+                        _pickAreas();
+                      } else {
+                        setState(() => _region = 'custom');
+                      }
+                    },
+                  ),
+                ];
+                final right = <Widget>[
+                  _Heading(tr('Runder')),
+                  const SizedBox(height: 10),
+                  _Segmented<int>(
+                    values: const [3, 5, 10],
+                    selected: _rounds,
+                    label: (v) => '$v',
+                    onSelected: (v) => setState(() => _rounds = v),
+                  ),
+                  const SizedBox(height: 18),
+                  _Heading(tr('Tid pr. runde')),
+                  const SizedBox(height: 10),
+                  _Segmented<int>(
+                    values: const [0, 30, 60, 90, 120],
+                    selected: _seconds,
+                    label: (v) => v == 0 ? tr('Fri') : '$v s',
+                    onSelected: (v) => setState(() => _seconds = v),
+                  ),
+                  const SizedBox(height: 28),
+                  FilledButton.icon(
+                    onPressed: _solo,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                    label: Text(tr('Spil alene')),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(60),
                     ),
-                    const SizedBox(height: 18),
-                    _Heading(tr('Tid pr. runde')),
-                    const SizedBox(height: 10),
-                    _Segmented<int>(
-                      values: const [0, 30, 60, 90, 120],
-                      selected: _seconds,
-                      label: (v) => v == 0 ? tr('Fri') : '$v s',
-                      onSelected: (v) => setState(() => _seconds = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ModeTile(
+                          icon: Icons.group_add_rounded,
+                          label: tr('Spil med venner'),
+                          onTap: _invite,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ModeTile(
+                          icon: Icons.pin_rounded,
+                          label: tr('Har en kode'),
+                          onTap: _join,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _random,
+                    icon: const Icon(Icons.public_rounded),
+                    label: Text(tr('Find tilfældige modspillere')),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
                     ),
-                    const SizedBox(height: 28),
-                    FilledButton.icon(
-                      onPressed: _solo,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 28),
-                      label: Text(tr('Spil alene')),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(60),
+                  ),
+                  Text(
+                    tr('Tilfældige spil kører altid 5 runder med 90 sekunder.'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Kort.inkSoft),
+                  ),
+                  const SizedBox(height: 48),
+                  const _Credit(),
+                ];
+                // Bred skærm (fx iPhone Duo udfoldet): to kolonner side om side.
+                if (box.maxWidth >= 860) {
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
+                        child: Column(
+                          children: [
+                            topRow,
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: ListView(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 32,
+                                      ),
+                                      children: left,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 48),
+                                  Expanded(
+                                    child: ListView(
+                                      padding: const EdgeInsets.only(
+                                        top: 40,
+                                        bottom: 32,
+                                      ),
+                                      children: right,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
+                  );
+                }
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                       children: [
-                        Expanded(
-                          child: _ModeTile(
-                            icon: Icons.group_add_rounded,
-                            label: tr('Spil med venner'),
-                            onTap: _invite,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _ModeTile(
-                            icon: Icons.pin_rounded,
-                            label: tr('Har en kode'),
-                            onTap: _join,
-                          ),
-                        ),
+                        topRow,
+                        ...left,
+                        const SizedBox(height: 24),
+                        ...right,
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: _random,
-                      icon: const Icon(Icons.public_rounded),
-                      label: Text(tr('Find tilfældige modspillere')),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                    ),
-                    Text(
-                      tr(
-                        'Tilfældige spil kører altid 5 runder med 90 sekunder.',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: Kort.inkSoft),
-                    ),
-                    const SizedBox(height: 48),
-                    const _Credit(),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ],
