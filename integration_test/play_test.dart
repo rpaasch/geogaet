@@ -44,6 +44,9 @@ void main() {
     app.main();
     await step(tester, '01-forside', seconds: 6);
 
+    // Spil "Verden" – der var et nedbrud, da gættet blev sendt.
+    await tester.tap(find.text('Verden'));
+    await tester.pump(const Duration(milliseconds: 300));
     final solo = find.text('Spil alene');
     await tester.scrollUntilVisible(
       solo,
@@ -72,8 +75,9 @@ void main() {
     // Testens tryk når ikke ind i Googles native kort, så vi kalder kortets onTap
     // selv – med samme skærmpunkt, så Plonk hopper det rigtige sted hen.
     await tester.pump(const Duration(milliseconds: 100));
+    // Et sted langt væk (på den anden side af jorden) – som i nedbruddet.
     tester.widget<GoogleMap>(find.byType(GoogleMap)).onTap!(
-      const LatLng(55.6, 11.5),
+      const LatLng(-33.9, 151.2),
     );
     await step(tester, '05-plonk-hopper', seconds: 1);
     await step(tester, '06-naal-plantet', seconds: 3);
