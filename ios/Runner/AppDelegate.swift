@@ -49,26 +49,71 @@ class StreetViewFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
-class StreetViewPlatformView: NSObject, FlutterPlatformView {
+class StreetViewPlatformView: NSObject, FlutterPlatformView, GMSPanoramaViewDelegate {
   private let container: UIView
-  private let panorama: GMSPanoramaView
+  private var panorama: GMSPanoramaView
+  private let panoId: String?
+  private var loaded = false
+  private var attempts = 0
 
   init(frame: CGRect, panoId: String?) {
     // Panoramaet ligger i en container, der følger med, når vinduet ændrer størrelse
     // (fx når iPhone Duo foldes ud og sammen).
     container = UIView(frame: frame)
     container.backgroundColor = .black
-    panorama = GMSPanoramaView(frame: container.bounds)
-    panorama.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    panorama.streetNamesHidden = true  // vejnavne ville afsløre svaret
-    panorama.navigationLinksHidden = false
-    panorama.orientationGestures = true
-    panorama.zoomGestures = true
-    panorama.navigationGestures = true
-    container.addSubview(panorama)
+    self.panoId = panoId
+    panorama = StreetViewPlatformView.makePanorama(frame: container.bounds)
     super.init()
-    if let panoId = panoId {
-      panorama.move(toPanoramaID: panoId)
+    panorama.delegate = self
+    container.addSubview(panorama)
+    load()
+  }
+
+  private static func makePanorama(frame: CGRect) -> GMSPanoramaView {
+    let p = GMSPanoramaView(frame: frame)
+    p.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    p.streetNamesHidden = true  // vejnavne ville afsløre svaret
+    p.navigationLinksHidden = false
+    p.orientationGestures = true
+    p.zoomGestures = true
+    p.navigationGestures = true
+    return p
+  }
+
+  /// Indlæser panoramaet. Nogle gange når SDK'et ikke at hente det (sort skærm),
+  /// så vi prøver igen – sidste gang med et helt nyt panorama-view.
+  private func load() {
+    guard let panoId = panoId else { return }
+    attempts += 1
+    panorama.move(toPanoramaID: panoId)
+    let attempt = attempts
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+      guard let self = self, !self.loaded, self.attempts == attempt, attempt < 4 else { return }
+      self.retry(fresh: attempt >= 2)
+    }
+  }
+
+  private func retry(fresh: Bool) {
+    if fresh {
+      panorama.delegate = nil
+      panorama.removeFromSuperview()
+      panorama = StreetViewPlatformView.makePanorama(frame: container.bounds)
+      panorama.delegate = self
+      container.addSubview(panorama)
+    }
+    load()
+  }
+
+  func panoramaView(_ view: GMSPanoramaView, didMoveTo panorama: GMSPanorama?) {
+    if panorama != nil { loaded = true }
+  }
+
+  func panoramaView(_ view: GMSPanoramaView, error: Error, onMoveToPanoramaID panoramaID: String) {
+    guard !loaded, attempts < 4 else { return }
+    let attempt = attempts
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+      guard let self = self, !self.loaded, self.attempts == attempt else { return }
+      self.retry(fresh: attempt >= 2)
     }
   }
 
