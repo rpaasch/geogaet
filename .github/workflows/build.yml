@@ -99,6 +99,8 @@ jobs:
           - { leg: android14-liggende, api: 34, profile: pixel_7, orient: landscape, font: "1.0", cutout: corner }
           # Android 15 (tvunget kant-til-kant).
           - { leg: android15, api: 35, profile: pixel_7, orient: portrait, font: "1.0", cutout: "" }
+          # Nyeste Android (17).
+          - { leg: android17, api: 37, profile: pixel_9, orient: portrait, font: "1.0", cutout: "" }
           # Foldbar, udfoldet – på højkant og liggende.
           - { leg: fold, api: 34, profile: pixel_fold, orient: portrait, font: "1.0", cutout: "" }
           - { leg: fold-liggende, api: 34, profile: pixel_fold, orient: landscape, font: "1.0", cutout: "" }
