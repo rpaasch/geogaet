@@ -153,6 +153,29 @@ class _GiftScreenState extends State<_GiftScreen>
                                 painter: _BoxPainter(lid: lid, christmas: xmas),
                               ),
                             ),
+                            // Til/fra-kortet hænger i båndet og svinger lidt.
+                            Positioned(
+                              left: box * 0.57,
+                              bottom: box * 0.72 - box * 0.06,
+                              child: Opacity(
+                                opacity: text,
+                                child: Transform.rotate(
+                                  alignment: Alignment.topLeft,
+                                  angle:
+                                      0.22 +
+                                      math.sin(_loop.value * math.pi * 2) *
+                                          0.05,
+                                  child: FractionalTranslation(
+                                    translation: const Offset(0, 1),
+                                    child: _GiftTag(
+                                      width: box * 0.42,
+                                      to: widget.name,
+                                      christmas: xmas,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -177,33 +200,13 @@ class _GiftScreenState extends State<_GiftScreen>
                       child: Column(
                         children: [
                           Text(
-                            widget.name.isEmpty
-                                ? (xmas
-                                      ? tr('Glædelig jul!')
-                                      : tr('Overraskelse!'))
-                                : tr(
-                                    xmas
-                                        ? 'Glædelig jul, {name}!'
-                                        : 'Overraskelse, {name}!',
-                                    {'name': widget.name},
-                                  ),
+                            xmas ? tr('Glædelig jul!') : tr('Overraskelse!'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 44,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -1,
                               color: xmas ? Colors.white : Kort.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            tr('Fra Rasmus'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 18,
-                              color: xmas
-                                  ? Colors.white.withValues(alpha: 0.8)
-                                  : Kort.inkSoft,
                             ),
                           ),
                         ],
@@ -232,6 +235,163 @@ class _GiftScreenState extends State<_GiftScreen>
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Til/fra-kort: et lille pap-mærke med hul og snor.
+class _GiftTag extends StatelessWidget {
+  const _GiftTag({
+    required this.width,
+    required this.to,
+    required this.christmas,
+  });
+  final double width;
+  final String to;
+  final bool christmas;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = TextStyle(
+      fontSize: width * 0.13,
+      height: 1.25,
+      color: Kort.ink,
+      fontWeight: FontWeight.w600,
+    );
+    final label = line.copyWith(
+      fontWeight: FontWeight.w400,
+      color: Kort.inkSoft,
+    );
+    Widget row(String l, String v) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$l ', style: label),
+          TextSpan(text: v, style: line),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    return CustomPaint(
+      painter: _TagPainter(christmas: christmas),
+      child: SizedBox(
+        width: width,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            width * 0.1,
+            width * 0.3,
+            width * 0.1,
+            width * 0.12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (to.isNotEmpty) row(tr('Til:'), to),
+              row(tr('Fra:'), 'Rasmus'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TagPainter extends CustomPainter {
+  _TagPainter({required this.christmas});
+  final bool christmas;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cut = w * 0.16;
+    final shape = Path()
+      ..moveTo(cut, 0)
+      ..lineTo(w - cut, 0)
+      ..lineTo(w, cut)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..lineTo(0, cut)
+      ..close();
+    // Mærket hænger ned fra hullet øverst i midten.
+    canvas.save();
+    canvas.translate(-w / 2, 0);
+    canvas.drawPath(
+      shape.shift(const Offset(2, 3)),
+      Paint()..color = Colors.black.withValues(alpha: 0.18),
+    );
+    canvas.drawPath(shape, Paint()..color = const Color(0xFFFBF6EC));
+    final ink = Paint()
+      ..color = Kort.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.03
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(shape, ink);
+    final hole = Offset(w / 2, w * 0.13);
+    canvas.drawCircle(
+      hole,
+      w * 0.045,
+      Paint()
+        ..color = christmas ? const Color(0xFFD2412F) : const Color(0xFF9CC9DD),
+    );
+    canvas.drawCircle(hole, w * 0.045, ink..strokeWidth = w * 0.02);
+    // Snoren op til båndet.
+    canvas.drawLine(
+      hole,
+      Offset(w / 2, -w * 0.02),
+      Paint()
+        ..color = christmas ? const Color(0xFFE8B53A) : Kort.pin
+        ..strokeWidth = w * 0.035
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TagPainter old) => old.christmas != christmas;
+}
+
+/// Let snefald til forsiden i december.
+class Snowfall extends StatefulWidget {
+  const Snowfall({super.key, this.color = Colors.white, this.count = 90});
+  final Color color;
+  final int count;
+
+  @override
+  State<Snowfall> createState() => _SnowfallState();
+}
+
+class _SnowfallState extends State<Snowfall>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 14),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return const SizedBox();
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _t,
+          builder: (context, _) => CustomPaint(
+            size: Size.infinite,
+            painter: _SnowPainter(
+              _t.value,
+              color: widget.color,
+              count: widget.count,
+            ),
+          ),
         ),
       ),
     );
@@ -330,14 +490,16 @@ class _BoxPainter extends CustomPainter {
 
 /// Sne, der falder roligt.
 class _SnowPainter extends CustomPainter {
-  _SnowPainter(this.t);
+  _SnowPainter(this.t, {this.color = Colors.white, this.count = 90});
   final double t;
+  final Color color;
+  final int count;
 
   @override
   void paint(Canvas canvas, Size size) {
     final r = math.Random(7);
-    final p = Paint()..color = Colors.white.withValues(alpha: 0.85);
-    for (var i = 0; i < 90; i++) {
+    final p = Paint()..color = color.withValues(alpha: color.a * 0.85);
+    for (var i = 0; i < count; i++) {
       final x0 = r.nextDouble() * size.width;
       final speed = 0.3 + r.nextDouble() * 0.7;
       final rad = 1.5 + r.nextDouble() * 3;

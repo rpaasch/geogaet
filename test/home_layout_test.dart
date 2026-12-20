@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/mascot.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  // Ingen julesne i tests (uendelig animation).
+  Mascot.clock = () => DateTime(2026, 6, 1);
   for (final danish in const [true, false]) {
     for (final size in const [Size(390, 844), Size(760, 900), Size(360, 640)]) {
       testWidgets(

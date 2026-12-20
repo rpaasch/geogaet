@@ -41,7 +41,7 @@ void main() {
           ),
         ),
       );
-      showGiftSurprise(ctx, now: DateTime(2026, xmas ? 12 : 6, 1));
+      showGiftSurprise(ctx, name: 'Test', now: DateTime(2026, xmas ? 12 : 6, 1));
       var t = 0;
       for (final ms in [450, 1200, 1700, 2100, 2600, 3500, 4200, 6000]) {
         await tester.pump(Duration(milliseconds: ms - t));

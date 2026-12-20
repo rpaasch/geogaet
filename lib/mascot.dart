@@ -16,11 +16,15 @@ class Mascot extends StatelessWidget {
     this.holdingPin = true,
     this.lift = 0,
     this.sway = 0,
-    this.santaHat = false,
+    this.santaHat,
   });
 
-  /// Nissehue – til julegaven.
-  final bool santaHat;
+  /// Nissehue. Standard: på hele december.
+  final bool? santaHat;
+
+  /// Datoen der afgør julepynt (kan skiftes i tests).
+  static DateTime Function() clock = DateTime.now;
+  static bool get isChristmas => clock().month == 12;
 
   /// Vipper kroppen (radianer) om fødderne. Skyggen ligger stille.
   final double sway;
@@ -57,7 +61,7 @@ class Mascot extends StatelessWidget {
           holdingPin: holdingPin,
           lift: lift / size * 120,
           sway: sway,
-          santaHat: santaHat,
+          santaHat: santaHat ?? Mascot.isChristmas,
         ),
       ),
     );

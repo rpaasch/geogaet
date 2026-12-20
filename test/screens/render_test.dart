@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/mascot.dart';
 import 'package:geogaet/areas.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
@@ -26,6 +27,8 @@ Future<void> _font(String family, List<String> files) async {
 }
 
 void main() {
+  // Ingen julesne i tests (uendelig animation).
+  Mascot.clock = () => DateTime(2026, 6, 1);
   setUpAll(() async {
     await _font('Bricolage', [
       for (final w in [

@@ -452,6 +452,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: CustomPaint(painter: ContourPainter()),
             ),
           ),
+          if (Mascot.isChristmas)
+            const Positioned.fill(
+              child: Snowfall(color: Color(0x5590A4B8), count: 40),
+            ),
           // Højre kant styres selv: toplinjen og Plonk holder afstand til
           // ur-pillen, resten må fylde hele bredden.
           SafeArea(
