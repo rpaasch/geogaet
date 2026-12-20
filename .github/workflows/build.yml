@@ -108,10 +108,22 @@ jobs:
 
       - run: flutter pub get
 
+      # Testen signeres med den faste nøgle, så en kortnøgle låst til dens fingeraftryk virker.
+      - name: Hent signeringsnøglen
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Spil en runde på emulatoren
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_ANDROID || secrets.MAPS_API_KEY }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'geogaet' }}
         with:
           api-level: 34
           target: google_apis

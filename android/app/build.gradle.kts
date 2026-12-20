@@ -54,6 +54,11 @@ android {
             // Uden release-nøgle (fx lokalt) signeres med debug-nøglen.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+        debug {
+            // Er den faste nøgle til stede (i CI), bruges den også til test-builds,
+            // så en kortnøgle låst til dens fingeraftryk også virker der.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
 }
 
