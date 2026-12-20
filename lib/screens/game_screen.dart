@@ -844,8 +844,15 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                       padding: const EdgeInsets.fromLTRB(8, 12, 20, 12),
                       child: Row(
                         children: [
+                          // Lav knap, så overskriften ikke bliver højere (liggende telefon).
                           IconButton(
                             tooltip: tr('Afbryd spillet'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 30,
+                            ),
                             icon: const Icon(Icons.close, color: Kort.ink),
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),
