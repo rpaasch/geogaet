@@ -155,7 +155,7 @@ class _GiftScreenState extends State<_GiftScreen>
                             ),
                             // Til/fra-kortet hænger i båndet og svinger lidt.
                             Positioned(
-                              left: box * 0.6 - box * 0.22,
+                              left: box * 0.6 - box * 0.25,
                               top: box * 0.92,
                               child: Opacity(
                                 opacity: text,
@@ -166,7 +166,7 @@ class _GiftScreenState extends State<_GiftScreen>
                                       math.sin(_loop.value * math.pi * 2) *
                                           0.05,
                                   child: _GiftTag(
-                                    width: box * 0.44,
+                                    width: box * 0.5,
                                     to: widget.name,
                                     christmas: xmas,
                                   ),
@@ -252,7 +252,7 @@ class _GiftTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final line = TextStyle(
-      fontSize: width * 0.13,
+      fontSize: width * 0.12,
       height: 1.25,
       color: Kort.ink,
       fontWeight: FontWeight.w600,
@@ -261,15 +261,20 @@ class _GiftTag extends StatelessWidget {
       fontWeight: FontWeight.w400,
       color: Kort.inkSoft,
     );
-    Widget row(String l, String v) => Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '$l ', style: label),
-          TextSpan(text: v, style: line),
-        ],
+    // Skaleres ned i stedet for at blive klippet, så navnene altid ses helt.
+    Widget row(String l, String v) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$l ', style: label),
+            TextSpan(text: v, style: line),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
     return CustomPaint(
       painter: _TagPainter(christmas: christmas),
@@ -284,7 +289,7 @@ class _GiftTag extends StatelessWidget {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (to.isNotEmpty) row(tr('Til:'), to),
               row(tr('Fra:'), 'Rasmus'),
