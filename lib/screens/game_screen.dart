@@ -841,9 +841,15 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      padding: const EdgeInsets.fromLTRB(8, 12, 20, 12),
                       child: Row(
                         children: [
+                          IconButton(
+                            tooltip: tr('Afbryd spillet'),
+                            icon: const Icon(Icons.close, color: Kort.ink),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          const SizedBox(width: 4),
                           Text(
                             tr('Runde {n} af {m}', {
                               'n': client.roundIndex + 1,
