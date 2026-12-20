@@ -632,6 +632,8 @@ class _GuessMapState extends State<GuessMap>
                   },
                   myLocationButtonEnabled: false,
                   mapToolbarEnabled: false,
+                  // Android viser ellers +/– oven i knappen. Man zoomer med fingrene.
+                  zoomControlsEnabled: false,
                   rotateGesturesEnabled: false,
                   tiltGesturesEnabled: false,
                 ),
@@ -671,8 +673,12 @@ class _GuessMapState extends State<GuessMap>
                 child: SafeArea(
                   child: FilledButton(
                     onPressed: _pin == null ? null : () => _close(_pin),
-                    style: const ButtonStyle(
-                      minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      // Uigennemsigtig, så bynavne på kortet ikke skinner igennem.
+                      disabledBackgroundColor: Kort.paper,
+                      disabledForegroundColor: Kort.inkSoft,
+                      side: const BorderSide(color: Kort.ink, width: 1.5),
                     ),
                     child: Text(
                       _pin == null

@@ -2,6 +2,7 @@
 // Workflowet tager skærmbilleder med adb undervejs; testen skriver STEP-linjer,
 // så billederne kan sættes i forhold til, hvor langt den er nået.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,14 +45,22 @@ void main() {
     await step(tester, '01-forside', seconds: 6);
 
     final solo = find.text('Spil alene');
-    await tester.scrollUntilVisible(solo, 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      solo,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     // Træk lidt ekstra, så knappen ikke ligger helt ude ved kanten.
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(solo);
     await step(tester, '02-indlaeser', seconds: 2);
 
-    expect(await waitFor(tester, find.text('Gæt på kortet')), isTrue, reason: 'ingen runde');
+    expect(
+      await waitFor(tester, find.text('Gæt på kortet')),
+      isTrue,
+      reason: 'ingen runde',
+    );
     await step(tester, '03-streetview', seconds: 10);
 
     await tester.tap(find.text('Gæt på kortet'));
@@ -60,13 +69,23 @@ void main() {
     // Tryk midt på kortet – Plonk hopper derhen og planter nålen.
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
     await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    // Testens tryk når ikke ind i Googles native kort, så vi kalder kortets onTap
+    // selv – med samme skærmpunkt, så Plonk hopper det rigtige sted hen.
+    await tester.pump(const Duration(milliseconds: 100));
+    tester.widget<GoogleMap>(find.byType(GoogleMap)).onTap!(
+      const LatLng(55.6, 11.5),
+    );
     await step(tester, '05-plonk-hopper', seconds: 1);
     await step(tester, '06-naal-plantet', seconds: 3);
 
     final confirm = find.text('Bekræft gæt');
     if (confirm.evaluate().isNotEmpty) {
       await tester.tap(confirm);
-      expect(await waitFor(tester, find.text('Næste runde')), isTrue, reason: 'intet resultat');
+      expect(
+        await waitFor(tester, find.text('Næste runde')),
+        isTrue,
+        reason: 'intet resultat',
+      );
       await step(tester, '07-resultat', seconds: 6);
     } else {
       // ignore: avoid_print
