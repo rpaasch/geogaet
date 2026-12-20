@@ -152,6 +152,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: ./ci/android_play.sh
 
+      # Gamle billeder væk, så udgivelsen kun viser seneste kørsel.
+      - name: Ryd forrige kørsels billeder
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete "android-test-${{ matrix.leg }}" --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
+
       # Offentligt, så billederne kan ses uden login.
       - name: Læg skærmbillederne på udgivelsen "android-test-${{ matrix.leg }}"
         if: always() && github.ref == 'refs/heads/main'
