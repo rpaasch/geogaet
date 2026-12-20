@@ -146,72 +146,75 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
           ),
         ],
       ),
-      body: s == null
-          ? Center(
-              child: _error == null
-                  ? const BouncingMascot(size: 100)
-                  : Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Mascot(size: 100, sad: 1),
-                          const SizedBox(height: 16),
-                          Text(_error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: _load,
-                            child: Text(tr('Prøv igen')),
-                          ),
-                        ],
-                      ),
-                    ),
-            )
-          : Stack(
-              children: [
-                RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                    children: [
-                      _hero(s),
-                      if (s.waitingForPlayers) ...[
-                        const SizedBox(height: 16),
-                        _codeCard(),
-                      ],
-                      const SizedBox(height: 24),
-                      Text(
-                        tr('Stilling'),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: Kort.ink,
+      body: SafeArea(
+        top: false,
+        child: s == null
+            ? Center(
+                child: _error == null
+                    ? const BouncingMascot(size: 100)
+                    : Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Mascot(size: 100, sad: 1),
+                            const SizedBox(height: 16),
+                            Text(_error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: _load,
+                              child: Text(tr('Prøv igen')),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      ..._standings(s),
-                      if (s.history.isNotEmpty) ...[
-                        const SizedBox(height: 20),
+              )
+            : Stack(
+                children: [
+                  RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                      children: [
+                        _hero(s),
+                        if (s.waitingForPlayers) ...[
+                          const SizedBox(height: 16),
+                          _codeCard(),
+                        ],
+                        const SizedBox(height: 24),
                         Text(
-                          tr('Runder'),
+                          tr('Stilling'),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: Kort.ink,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        for (final r in s.history.reversed) _roundTile(s, r),
+                        const SizedBox(height: 10),
+                        ..._standings(s),
+                        if (s.history.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Text(
+                            tr('Runder'),
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Kort.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          for (final r in s.history.reversed) _roundTile(s, r),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (s.finished)
-                  const Positioned.fill(
-                    child: IgnorePointer(child: ConfettiBurst()),
-                  ),
-              ],
-            ),
+                  if (s.finished)
+                    const Positioned.fill(
+                      child: IgnorePointer(child: ConfettiBurst()),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 

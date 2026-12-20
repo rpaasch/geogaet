@@ -452,7 +452,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: CustomPaint(painter: ContourPainter()),
             ),
           ),
+          // Højre kant styres selv: toplinjen og Plonk holder afstand til
+          // ur-pillen, resten må fylde hele bredden.
           SafeArea(
+            right: PillInset.of(context) == 0,
             child: LayoutBuilder(
               builder: (context, box) {
                 final topRow = Padding(
@@ -543,7 +546,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 );
                 final left = <Widget>[
                   const SizedBox(height: 4),
-                  const _Wordmark(),
+                  Padding(
+                    padding: EdgeInsets.only(right: PillInset.of(context)),
+                    child: const _Wordmark(),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     tr('Hvor i verden står du?'),

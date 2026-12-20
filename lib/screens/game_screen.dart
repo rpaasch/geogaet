@@ -1,4 +1,3 @@
-import '../insets.dart';
 import '../l10n.dart';
 
 import 'dart:async';
@@ -120,16 +119,19 @@ class _Waiting extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            mascot
-                ? const BouncingMascot(size: 110)
-                : const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            Text(text, style: Theme.of(context).textTheme.titleMedium),
-          ],
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              mascot
+                  ? const BouncingMascot(size: 110)
+                  : const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(text, style: Theme.of(context).textTheme.titleMedium),
+            ],
+          ),
         ),
       ),
     );
@@ -144,25 +146,28 @@ class _Error extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Mascot(size: 90, squash: 1),
-              const SizedBox(height: 16),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(tr('Til forsiden')),
-              ),
-            ],
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Mascot(size: 90, squash: 1),
+                const SizedBox(height: 16),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(tr('Til forsiden')),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -179,31 +184,34 @@ class _Matchmaking extends StatelessWidget {
     final others = math.max(0, client.waiting - 1);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Find modspillere'))),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const BouncingMascot(size: 110),
-              const SizedBox(height: 24),
-              Text(
-                others == 0
-                    ? tr('Venter på en modspiller …')
-                    : tr('Fandt {n} – starter om lidt …', {'n': others}),
-                style: Theme.of(context).textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr('Region: {name}', {
-                  'name': client.regionName.isEmpty
-                      ? regionById(client.regionId).label
-                      : client.regionName,
-                }),
-                textAlign: TextAlign.center,
-              ),
-            ],
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const BouncingMascot(size: 110),
+                const SizedBox(height: 24),
+                Text(
+                  others == 0
+                      ? tr('Venter på en modspiller …')
+                      : tr('Fandt {n} – starter om lidt …', {'n': others}),
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr('Region: {name}', {
+                    'name': client.regionName.isEmpty
+                        ? regionById(client.regionId).label
+                        : client.regionName,
+                  }),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -220,90 +228,93 @@ class _Lobby extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(client.regionName)),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          if (!client.quick) ...[
-            Text(
-              tr('Spilkode'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: client.code ?? ''));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(tr('Koden er kopieret'))),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(
-                  client.code ?? '',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.displayMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 8,
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (!client.quick) ...[
+              Text(
+                tr('Spilkode'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: client.code ?? ''));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(tr('Koden er kopieret'))),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    client.code ?? '',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.displayMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 8,
+                    ),
                   ),
                 ),
               ),
-            ),
+              Text(
+                tr('Tryk for at kopiere og send den til dine venner.'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 24),
+            ],
             Text(
-              tr('Tryk for at kopiere og send den til dine venner.'),
+              client.seconds == 0
+                  ? tr('{n} runder · ingen tidsgrænse', {'n': client.rounds})
+                  : tr('{n} runder · {s} sek. pr. runde', {
+                      'n': client.rounds,
+                      's': client.seconds,
+                    }),
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
+            const SizedBox(height: 16),
+            Text(
+              tr('Spillere ({n})', {'n': client.players.length}),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            for (final p in client.players)
+              ListTile(
+                leading: CircleAvatar(
+                  child: Text(p.name.characters.first.toUpperCase()),
+                ),
+                title: Text(
+                  p.id == client.playerId
+                      ? tr('{name} (dig)', {'name': p.name})
+                      : p.name,
+                ),
+                trailing: p.id == client.hostId ? Text(tr('Vært')) : null,
+              ),
             const SizedBox(height: 24),
+            if (client.isHost)
+              FilledButton.icon(
+                onPressed: client.start,
+                icon: const Icon(Icons.play_arrow),
+                label: Text(
+                  tr('Start spillet ({n} runder)', {'n': client.rounds}),
+                ),
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+                ),
+              )
+            else
+              Text(
+                tr('Venter på at værten starter …'),
+                textAlign: TextAlign.center,
+              ),
           ],
-          Text(
-            client.seconds == 0
-                ? tr('{n} runder · ingen tidsgrænse', {'n': client.rounds})
-                : tr('{n} runder · {s} sek. pr. runde', {
-                    'n': client.rounds,
-                    's': client.seconds,
-                  }),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            tr('Spillere ({n})', {'n': client.players.length}),
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          for (final p in client.players)
-            ListTile(
-              leading: CircleAvatar(
-                child: Text(p.name.characters.first.toUpperCase()),
-              ),
-              title: Text(
-                p.id == client.playerId
-                    ? tr('{name} (dig)', {'name': p.name})
-                    : p.name,
-              ),
-              trailing: p.id == client.hostId ? Text(tr('Vært')) : null,
-            ),
-          const SizedBox(height: 24),
-          if (client.isHost)
-            FilledButton.icon(
-              onPressed: client.start,
-              icon: const Icon(Icons.play_arrow),
-              label: Text(
-                tr('Start spillet ({n} runder)', {'n': client.rounds}),
-              ),
-              style: const ButtonStyle(
-                minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
-              ),
-            )
-          else
-            Text(
-              tr('Venter på at værten starter …'),
-              textAlign: TextAlign.center,
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -367,12 +378,7 @@ class _RoundState extends State<_Round> {
                 bottom: false,
                 child: Padding(
                   // Hold timeren fri af ur-pillen på iPhone Duo.
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    12,
-                    12 + PillInset.of(context),
-                    12,
-                  ),
+                  padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
                       Material(
@@ -1425,45 +1431,48 @@ class _Final extends StatelessWidget {
         automaticallyImplyLeading: false,
         title: Text(tr('Slutstilling')),
       ),
-      body: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              const Center(child: BouncingMascot(size: 100)),
-              const SizedBox(height: 16),
-              for (var i = 0; i < client.standings.length; i++)
-                Card(
-                  color: client.standings[i].playerId == client.playerId
-                      ? theme.colorScheme.primaryContainer
-                      : null,
-                  child: ListTile(
-                    leading: Text(
-                      i < 3 ? medals[i] : '${i + 1}.',
-                      style: const TextStyle(fontSize: 28),
-                    ),
-                    title: Text(
-                      client.standings[i].name,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    trailing: Text(
-                      '${client.standings[i].total} / $max',
-                      style: theme.textTheme.titleMedium,
+      body: SafeArea(
+        top: false,
+        child: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const Center(child: BouncingMascot(size: 100)),
+                const SizedBox(height: 16),
+                for (var i = 0; i < client.standings.length; i++)
+                  Card(
+                    color: client.standings[i].playerId == client.playerId
+                        ? theme.colorScheme.primaryContainer
+                        : null,
+                    child: ListTile(
+                      leading: Text(
+                        i < 3 ? medals[i] : '${i + 1}.',
+                        style: const TextStyle(fontSize: 28),
+                      ),
+                      title: Text(
+                        client.standings[i].name,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      trailing: Text(
+                        '${client.standings[i].total} / $max',
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
                   ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: const ButtonStyle(
+                    minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+                  ),
+                  child: Text(tr('Til forsiden')),
                 ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                style: const ButtonStyle(
-                  minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
-                ),
-                child: Text(tr('Til forsiden')),
-              ),
-            ],
-          ),
-          const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
-        ],
+              ],
+            ),
+            const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
+          ],
+        ),
       ),
     );
   }

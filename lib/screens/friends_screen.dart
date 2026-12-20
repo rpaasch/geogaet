@@ -102,171 +102,181 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final p = _p;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Venner'))),
-      body: p == null
-          ? Center(
-              child: _error == null
-                  ? const BouncingMascot(size: 100)
-                  : Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Mascot(size: 100, sad: 1),
-                          const SizedBox(height: 12),
-                          Text(_error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: () {
-                              setState(() => _error = null);
-                              _load();
-                            },
-                            child: Text(tr('Prøv igen')),
-                          ),
-                        ],
-                      ),
-                    ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Kort.ink,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        tr('Din vennekode'),
-                        style: TextStyle(color: Kort.paper, fontSize: 15),
-                      ),
-                      const SizedBox(height: 6),
-                      SelectableText(
-                        p.id,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 38,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 6,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        tr(
-                          tr(
-                            'Giv den til en ven. Når den er tastet ind, er I venner begge veje.',
-                          ),
-                        ),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Kort.paper),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: p.id));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(tr('Vennekoden er kopieret')),
+      body: SafeArea(
+        top: false,
+        child: p == null
+            ? Center(
+                child: _error == null
+                    ? const BouncingMascot(size: 100)
+                    : Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Mascot(size: 100, sad: 1),
+                            const SizedBox(height: 12),
+                            Text(_error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: () {
+                                setState(() => _error = null);
+                                _load();
+                              },
+                              child: Text(tr('Prøv igen')),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.copy_rounded, color: Kort.paper),
-                        label: Text(
-                          tr('Kopiér'),
+                          ],
+                        ),
+                      ),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Kort.ink,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          tr('Din vennekode'),
+                          style: TextStyle(color: Kort.paper, fontSize: 15),
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          p.id,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 38,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 6,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr(
+                            tr(
+                              'Giv den til en ven. Når den er tastet ind, er I venner begge veje.',
+                            ),
+                          ),
+                          textAlign: TextAlign.center,
                           style: TextStyle(color: Kort.paper),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Kort.paper),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: p.id));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(tr('Vennekoden er kopieret')),
+                              ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            color: Kort.paper,
+                          ),
+                          label: Text(
+                            tr('Kopiér'),
+                            style: TextStyle(color: Kort.paper),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Kort.paper),
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    tr('Tilføj en ven'),
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: Kort.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _code,
+                          textCapitalization: TextCapitalization.characters,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp('[A-Za-z0-9]'),
+                            ),
+                            LengthLimitingTextInputFormatter(7),
+                          ],
+                          style: const TextStyle(
+                            fontSize: 22,
+                            letterSpacing: 4,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: tr('Vennens kode'),
+                          ),
+                          onSubmitted: (_) => _add(),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      FilledButton(
+                        onPressed: _busy ? null : _add,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(96, 56),
+                        ),
+                        child: Text(tr('Tilføj')),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  tr('Tilføj en ven'),
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: Kort.ink,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _code,
-                        textCapitalization: TextCapitalization.characters,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp('[A-Za-z0-9]'),
-                          ),
-                          LengthLimitingTextInputFormatter(7),
-                        ],
-                        style: const TextStyle(fontSize: 22, letterSpacing: 4),
-                        decoration: InputDecoration(
-                          hintText: tr('Vennens kode'),
-                        ),
-                        onSubmitted: (_) => _add(),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton(
-                      onPressed: _busy ? null : _add,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(96, 56),
-                      ),
-                      child: Text(tr('Tilføj')),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  p.friends.isEmpty
-                      ? tr('Ingen venner endnu')
-                      : tr('Dine venner'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: Kort.ink,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                if (p.friends.isEmpty)
+                  const SizedBox(height: 24),
                   Text(
-                    tr(
+                    p.friends.isEmpty
+                        ? tr('Ingen venner endnu')
+                        : tr('Dine venner'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: Kort.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (p.friends.isEmpty)
+                    Text(
                       tr(
-                        'Når I er venner, kan du starte et spil på skift med dem direkte – uden at sende en kode.',
+                        tr(
+                          'Når I er venner, kan du starte et spil på skift med dem direkte – uden at sende en kode.',
+                        ),
+                      ),
+                      style: TextStyle(color: Kort.inkSoft),
+                    ),
+                  for (final f in p.friends)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: Kort.land,
+                        foregroundColor: Kort.ink,
+                        child: Text(f.name.characters.first.toUpperCase()),
+                      ),
+                      title: Text(
+                        f.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Kort.ink,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: tr('Fjern {name}', {'name': f.name}),
+                        icon: const Icon(Icons.person_remove_outlined),
+                        onPressed: () => _remove(f),
                       ),
                     ),
-                    style: TextStyle(color: Kort.inkSoft),
-                  ),
-                for (final f in p.friends)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: Kort.land,
-                      foregroundColor: Kort.ink,
-                      child: Text(f.name.characters.first.toUpperCase()),
-                    ),
-                    title: Text(
-                      f.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Kort.ink,
-                      ),
-                    ),
-                    trailing: IconButton(
-                      tooltip: tr('Fjern {name}', {'name': f.name}),
-                      icon: const Icon(Icons.person_remove_outlined),
-                      onPressed: () => _remove(f),
-                    ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 }

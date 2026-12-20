@@ -164,9 +164,12 @@ class _GiftScreenState extends State<_GiftScreen>
                     child: IgnorePointer(child: ConfettiBurst()),
                   ),
                 Positioned(
-                  left: 24,
-                  right: 24,
-                  top: size.height * 0.12,
+                  left: 24 + MediaQuery.of(context).padding.left,
+                  right: 24 + MediaQuery.of(context).padding.right,
+                  top: math.max(
+                    size.height * 0.12,
+                    MediaQuery.of(context).padding.top + 16,
+                  ),
                   child: Opacity(
                     opacity: text,
                     child: Transform.translate(
