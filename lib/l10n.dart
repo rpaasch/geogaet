@@ -252,6 +252,11 @@ const _en = <String, String>{
   'Se slutstillingen': 'See final standings',
   'Næste runde': 'Next round',
   'Tilbage til start': 'Back to start',
+  'Glædelig jul!': 'Merry Christmas!',
+  'Fra Plonk og rpaasch': 'From Plonk and rpaasch',
+  'Overraskelse!': 'Surprise!',
+  'Du fandt Plonks hemmelige gave': 'You found Plonk’s secret present',
+  'Tryk for at lukke': 'Tap to close',
   'Går videre af sig selv om {n} s': 'Continues by itself in {n} s',
   'Plonk, Plonkadonks maskot': 'Plonk, Plonkadonk’s mascot',
 };

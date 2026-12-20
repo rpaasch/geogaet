@@ -32,8 +32,16 @@ void main() {
       tester.view.physicalSize = size * 3;
       tester.view.devicePixelRatio = 3;
       // Duo'en: kant i højre side på grund af ur-pillen.
-      tester.view.padding = const FakeViewPadding(top: 60, right: 330, bottom: 60);
-      tester.view.viewPadding = const FakeViewPadding(top: 60, right: 330, bottom: 60);
+      tester.view.padding = const FakeViewPadding(
+        top: 60,
+        right: 330,
+        bottom: 60,
+      );
+      tester.view.viewPadding = const FakeViewPadding(
+        top: 60,
+        right: 330,
+        bottom: 60,
+      );
       addTearDown(tester.view.reset);
       await tester.pumpWidget(const PlonkadonkApp());
       await tester.pump(const Duration(milliseconds: 1500));

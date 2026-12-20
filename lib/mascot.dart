@@ -16,7 +16,11 @@ class Mascot extends StatelessWidget {
     this.holdingPin = true,
     this.lift = 0,
     this.sway = 0,
+    this.santaHat = false,
   });
+
+  /// Nissehue – til julegaven.
+  final bool santaHat;
 
   /// Vipper kroppen (radianer) om fødderne. Skyggen ligger stille.
   final double sway;
@@ -53,6 +57,7 @@ class Mascot extends StatelessWidget {
           holdingPin: holdingPin,
           lift: lift / size * 120,
           sway: sway,
+          santaHat: santaHat,
         ),
       ),
     );
@@ -118,8 +123,10 @@ class _MascotPainter extends CustomPainter {
     this.holdingPin = true,
     this.lift = 0,
     this.sway = 0,
+    this.santaHat = false,
   });
 
+  final bool santaHat;
   final bool holdingPin;
   final double lift;
   final double sway;
@@ -181,10 +188,31 @@ class _MascotPainter extends CustomPainter {
     _body(canvas);
     _ears(canvas);
     _head(canvas);
+    if (santaHat) _hat(canvas);
     _armsAndPin(canvas);
 
     canvas.restore();
     canvas.restore();
+  }
+
+  void _hat(Canvas canvas) {
+    // Rød nissehue, der hænger lidt til siden, med hvid kant og kvast.
+    final hat = Path()
+      ..moveTo(33, 33)
+      ..quadraticBezierTo(46, 6, 66, 10)
+      ..quadraticBezierTo(76, 14, 80, 26)
+      ..quadraticBezierTo(70, 22, 67, 30)
+      ..close();
+    canvas.drawPath(hat, _fill(const Color(0xFFD2412F)));
+    canvas.drawPath(hat, _line(2));
+    final trim = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: const Offset(50, 32), width: 40, height: 9),
+      const Radius.circular(4.5),
+    );
+    canvas.drawRRect(trim, _fill(Colors.white));
+    canvas.drawRRect(trim, _line(2));
+    canvas.drawCircle(const Offset(81, 27), 5, _fill(Colors.white));
+    canvas.drawCircle(const Offset(81, 27), 5, _line(2));
   }
 
   void _tail(Canvas canvas) {
@@ -406,6 +434,7 @@ class _MascotPainter extends CustomPainter {
       old.sad != sad ||
       old.lift != lift ||
       old.sway != sway ||
+      old.santaHat != santaHat ||
       old.holdingPin != holdingPin;
 }
 

@@ -12,6 +12,7 @@ import '../mascot.dart';
 import '../theme.dart';
 import '../turns.dart';
 import '../friends.dart';
+import '../gift.dart';
 import 'friends_screen.dart';
 import 'area_picker_screen.dart';
 import 'game_screen.dart';
@@ -585,8 +586,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: Kort.inkSoft),
                   ),
-                  const SizedBox(height: 48),
-                  const _Credit(),
+                  const SizedBox(height: 40),
+                  const Center(child: _Credit()),
                 ];
                 // Bred skærm (fx iPhone Duo udfoldet): Plonk og navnet til venstre,
                 // alle valg samlet på et "kortbord" til højre.
@@ -789,14 +790,7 @@ class _WideHome extends StatelessWidget {
                           padding: const EdgeInsets.only(right: 40, bottom: 12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              ...hero,
-                              const SizedBox(height: 36),
-                              const Align(
-                                alignment: Alignment.centerLeft,
-                                child: _Credit(),
-                              ),
-                            ],
+                            children: [...hero],
                           ),
                         ),
                       ),
@@ -829,6 +823,7 @@ class _WideHome extends StatelessWidget {
                   ],
                 ),
               ),
+              const _Credit(),
             ],
           ),
         ),
@@ -1106,32 +1101,55 @@ class _ModeTile extends StatelessWidget {
   }
 }
 
-class _Credit extends StatelessWidget {
+/// "Lavet af rpaasch" – diskret i bunden. Tryk 7 gange for en overraskelse.
+class _Credit extends StatefulWidget {
   const _Credit();
 
   @override
+  State<_Credit> createState() => _CreditState();
+}
+
+class _CreditState extends State<_Credit> {
+  int _taps = 0;
+  DateTime _last = DateTime(2000);
+
+  void _tap() {
+    final now = DateTime.now();
+    // Trykkene skal komme nogenlunde i træk.
+    _taps = now.difference(_last) < const Duration(milliseconds: 900)
+        ? _taps + 1
+        : 1;
+    _last = now;
+    if (_taps >= 4 && _taps < 7) HapticFeedback.selectionClick();
+    if (_taps >= 7) {
+      _taps = 0;
+      showGiftSurprise(context);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 32,
-          height: 1.5,
-          color: Kort.contour.withValues(alpha: 0.6),
-        ),
-        const SizedBox(height: 12),
-        Text.rich(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+        child: Text.rich(
           TextSpan(
-            style: TextStyle(fontSize: 14, color: Kort.inkSoft),
+            style: TextStyle(
+              fontSize: 12,
+              color: Kort.inkSoft.withValues(alpha: 0.55),
+            ),
             children: [
               TextSpan(text: tr('Lavet af ')),
-              TextSpan(
+              const TextSpan(
                 text: 'rpaasch',
-                style: TextStyle(fontWeight: FontWeight.w700, color: Kort.ink),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
