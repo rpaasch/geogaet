@@ -1,6 +1,7 @@
 @Tags(['screens'])
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geogaet/l10n.dart';
@@ -45,6 +46,7 @@ void main() {
         right: 275,
         bottom: 60,
       );
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       addTearDown(tester.view.reset);
@@ -54,6 +56,7 @@ void main() {
         find.byType(PlonkadonkApp),
         matchesGoldenFile('out/$label.png'),
       );
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 }

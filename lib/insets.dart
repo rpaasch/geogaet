@@ -20,8 +20,11 @@ class PillInset extends InheritedWidget {
   static Widget wrap(BuildContext context, Widget child) {
     final mq = MediaQuery.of(context);
     final right = mq.padding.right;
-    // Kun når der er en kant i højre side og ikke i venstre (som Duo'en).
-    final pill = right > 0 && mq.padding.left == 0 ? right : 0.0;
+    // Kun på iPhone, og kun når der er en kant i højre side og ikke i venstre
+    // (som Duo'en). En iPhone på tværs har lige store kanter i begge sider.
+    // På Android kan et kamerahul sidde i én side på tværs – der bevares zonen.
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final pill = ios && right > 0 && mq.padding.left == 0 ? right : 0.0;
     return PillInset(right: pill, child: child);
   }
 }
