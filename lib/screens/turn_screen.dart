@@ -584,19 +584,7 @@ class _TurnRoundResult extends StatelessWidget {
                           mapToolbarEnabled: false,
                           myLocationButtonEnabled: false,
                           zoomControlsEnabled: false,
-                          onMapCreated: (ctrl) async {
-                            await Future<void>.delayed(
-                              const Duration(milliseconds: 400),
-                            );
-                            await ctrl.animateCamera(
-                              pts.length > 1
-                                  ? CameraUpdate.newLatLngBounds(
-                                      _bounds(pts),
-                                      70,
-                                    )
-                                  : CameraUpdate.newLatLngZoom(truth, 8),
-                            );
-                          },
+                          onMapCreated: (ctrl) => _showBoth(ctrl, pts, truth),
                         ),
                       ),
                     ),

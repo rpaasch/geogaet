@@ -850,23 +850,8 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                               mapToolbarEnabled: false,
                               myLocationButtonEnabled: false,
                               zoomControlsEnabled: false,
-                              onMapCreated: (ctrl) async {
-                                await Future<void>.delayed(
-                                  const Duration(milliseconds: 400),
-                                );
-                                if (points.length > 1) {
-                                  await ctrl.animateCamera(
-                                    CameraUpdate.newLatLngBounds(
-                                      _bounds(points),
-                                      70,
-                                    ),
-                                  );
-                                } else {
-                                  await ctrl.animateCamera(
-                                    CameraUpdate.newLatLngZoom(truth, 8),
-                                  );
-                                }
-                              },
+                              onMapCreated: (ctrl) =>
+                                  _showBoth(ctrl, points, truth),
                             ),
                           ),
                         ),
@@ -1330,6 +1315,41 @@ class _NextBarState extends State<_NextBar>
         );
       },
     );
+  }
+}
+
+/// Zoomer resultatkortet, så både gættet og facit kan ses. Ligger de på hver
+/// sin side af jorden, vises hele verden i stedet – det er sikrere end at
+/// presse et kæmpe område ind. Fejler det, bliver kortet bare stående.
+Future<void> _showBoth(
+  GoogleMapController ctrl,
+  List<LatLng> pts,
+  LatLng truth,
+) async {
+  await Future<void>.delayed(const Duration(milliseconds: 400));
+  try {
+    if (pts.length < 2) {
+      await ctrl.animateCamera(CameraUpdate.newLatLngZoom(truth, 8));
+      return;
+    }
+    final b = _bounds(pts);
+    final lngSpan = b.northeast.longitude - b.southwest.longitude;
+    final latSpan = b.northeast.latitude - b.southwest.latitude;
+    if (lngSpan > 150 || latSpan > 100) {
+      await ctrl.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(
+            (b.northeast.latitude + b.southwest.latitude) / 2,
+            (b.northeast.longitude + b.southwest.longitude) / 2,
+          ),
+          0.5,
+        ),
+      );
+    } else {
+      await ctrl.animateCamera(CameraUpdate.newLatLngBounds(b, 60));
+    }
+  } catch (_) {
+    // Kortet er måske allerede lukket – så er der intet at zoome.
   }
 }
 
