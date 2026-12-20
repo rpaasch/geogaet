@@ -11,13 +11,9 @@ flutter test integration_test/play_test.dart -d emulator-5554 2>&1 | tee play.lo
 STATUS=${PIPESTATUS[0]}
 sleep 3
 kill $SHOOTER $LOGCAT || true
-# Ét billede pr. trin: det første, der er taget mindst 1,5 s efter STEP-linjen.
-grep -E "STEP " flutter.log | while read -r line; do
-  ts=$(echo "$line" | awk '{print int($1)}')
-  name=$(echo "$line" | sed 's/.*STEP //')
-  best=$(ls shots/all | sed 's/.png//' | sort -n | awk -v t="$ts" '$1>=t+2{print; exit}')
-  [ -n "$best" ] && cp "shots/all/$best.png" "shots/steps/$name.png"
+# Alle billeder med fortløbende numre (ét hvert 2. sekund), højst 80.
+n=0
+for f in $(ls shots/all | sort -n | tail -80); do
+  n=$((n+1)); cp "shots/all/$f" "shots/steps/$(printf '%03d' $n).png"
 done
-# Altid det sidste billede med.
-last=$(ls shots/all | sort -n | tail -1); [ -n "$last" ] && cp "shots/all/$last" shots/steps/99-sidst.png
 exit $STATUS

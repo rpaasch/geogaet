@@ -45,6 +45,9 @@ void main() {
 
     final solo = find.text('Spil alene');
     await tester.scrollUntilVisible(solo, 200, scrollable: find.byType(Scrollable).first);
+    // Træk lidt ekstra, så knappen ikke ligger helt ude ved kanten.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(solo);
     await step(tester, '02-indlaeser', seconds: 2);
 
