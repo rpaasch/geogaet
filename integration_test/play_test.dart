@@ -48,14 +48,14 @@ void main() {
     await tester.tap(find.text('Verden'));
     await tester.pump(const Duration(milliseconds: 300));
     final solo = find.text('Spil alene');
-    await tester.scrollUntilVisible(
-      solo,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    // Træk lidt ekstra, så knappen ikke ligger helt ude ved kanten.
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
-    await tester.pump(const Duration(milliseconds: 600));
+    // På brede skærme (fx en udfoldet foldbar) står alt på én skærm uden at scrolle.
+    final scroll = find.byType(Scrollable);
+    if (scroll.evaluate().isNotEmpty && solo.hitTestable().evaluate().isEmpty) {
+      await tester.scrollUntilVisible(solo, 200, scrollable: scroll.first);
+      // Træk lidt ekstra, så knappen ikke ligger helt ude ved kanten.
+      await tester.drag(scroll.first, const Offset(0, -250));
+      await tester.pump(const Duration(milliseconds: 600));
+    }
     await tester.tap(solo);
     await step(tester, '02-indlaeser', seconds: 2);
 

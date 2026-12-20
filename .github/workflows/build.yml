@@ -84,9 +84,24 @@ jobs:
           files: plonkadonk.apk
 
   android-play:
-    name: Android (emulator-test)
+    name: Android-test (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ældste understøttede Android (7.0) på en lille, gammel telefon.
+          - { leg: android7-lille, api: 24, profile: "Nexus 5", orient: portrait, font: "1.0", cutout: "" }
+          # Android 10 med stor skrift.
+          - { leg: android10-storskrift, api: 29, profile: pixel_3a, orient: portrait, font: "1.3", cutout: "" }
+          # Nyere telefon liggende, med kamerahul.
+          - { leg: android14-liggende, api: 34, profile: pixel_7, orient: landscape, font: "1.0", cutout: corner }
+          # Android 15 (tvunget kant-til-kant).
+          - { leg: android15, api: 35, profile: pixel_7, orient: portrait, font: "1.0", cutout: "" }
+          # Foldbar, udfoldet – på højkant og liggende.
+          - { leg: fold, api: 34, profile: pixel_fold, orient: portrait, font: "1.0", cutout: "" }
+          - { leg: fold-liggende, api: 34, profile: pixel_fold, orient: landscape, font: "1.0", cutout: "" }
     steps:
       - uses: actions/checkout@v5
 
@@ -124,35 +139,31 @@ jobs:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_ANDROID || secrets.MAPS_API_KEY }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'geogaet' }}
+          ORIENT: ${{ matrix.orient }}
+          FONT: ${{ matrix.font }}
+          CUTOUT: ${{ matrix.cutout }}
+          LEG: ${{ matrix.leg }}
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
-          profile: pixel_7
+          profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: ./ci/android_play.sh
 
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: android-skaermbilleder
-          path: |
-            shots/steps
-            play.log
-
       # Offentligt, så billederne kan ses uden login.
-      - name: Læg skærmbillederne på udgivelsen "android-test"
+      - name: Læg skærmbillederne på udgivelsen "android-test-${{ matrix.leg }}"
         if: always() && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-test
-          name: Android-test (skærmbilleder)
+          tag_name: android-test-${{ matrix.leg }}
+          name: Android-test ${{ matrix.leg }} (skærmbilleder)
           prerelease: true
-          body: Skærmbilleder fra seneste emulator-test af `${{ github.sha }}`.
+          body: Skærmbilleder fra seneste emulator-test af `${{ github.sha }}` på ${{ matrix.leg }}.
           files: |
             shots/steps/*.png
-            flutter.log
+            play.log
 
   ios:
     name: iOS (TestFlight)
