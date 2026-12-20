@@ -22,13 +22,17 @@ void main() {
     await loader.load();
   });
 
-  for (final (label, size) in const [
-    ('duo_inder', Size(1148, 807)),
-    ('duo_ydre', Size(461, 678)),
+  for (final (label, size, scale) in const [
+    ('duo_inder', Size(1148, 807), 1.0),
+    ('duo_inder_storskrift', Size(1148, 807), 1.35),
+    ('duo_ydre', Size(461, 678), 1.0),
   ]) {
     testWidgets('forside $label', (tester) async {
       forceLanguage(danish: true);
-      SharedPreferences.setMockInitialValues({'name': 'Test'});
+      SharedPreferences.setMockInitialValues({
+        'name': 'Test',
+        'asked_name': true,
+      });
       tester.view.physicalSize = size * 3;
       tester.view.devicePixelRatio = 3;
       // Duo'en: kant i højre side på grund af ur-pillen.
@@ -42,6 +46,8 @@ void main() {
         right: 330,
         bottom: 60,
       );
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(const PlonkadonkApp());
       await tester.pump(const Duration(milliseconds: 1500));

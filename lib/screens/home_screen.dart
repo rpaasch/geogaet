@@ -796,58 +796,105 @@ class _WideHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pill = PillInset.of(context);
+    // Alt skal kunne ses uden at scrolle: bliver indholdet for højt (fx med
+    // stor skrift), skaleres det ned, så det passer.
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1240),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(40, 16, 40, 20),
+          padding: const EdgeInsets.fromLTRB(32, 12, 32, 8),
           child: Column(
             children: [
               topRow,
+              const SizedBox(height: 8),
               Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: SingleChildScrollView(
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 40, bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [...hero],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 6,
-                      child: Center(
-                        child: SingleChildScrollView(
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(26, 24, 26, 14),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(26),
-                              border: Border.all(color: Kort.ink, width: 2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Kort.ink.withValues(alpha: 0.10),
-                                  offset: const Offset(6, 8),
+                child: Padding(
+                  padding: EdgeInsets.only(right: pill),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, c) => Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: SizedBox(
+                                      width: c.maxWidth - 32,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: hero,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ],
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: panel,
+                            credit,
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 6,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: LayoutBuilder(
+                            builder: (context, c) => Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: SizedBox(
+                                  // Plads til skyggen i højre side.
+                                  width: c.maxWidth - 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      20,
+                                      24,
+                                      10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      borderRadius: BorderRadius.circular(26),
+                                      border: Border.all(
+                                        color: Kort.ink,
+                                        width: 2,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Kort.ink.withValues(
+                                            alpha: 0.10,
+                                          ),
+                                          offset: const Offset(6, 8),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: panel,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              credit,
             ],
           ),
         ),
@@ -1160,7 +1207,7 @@ class _CreditState extends State<_Credit> {
       behavior: HitTestBehavior.opaque,
       onTap: _tap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Text.rich(
           TextSpan(
             style: TextStyle(
