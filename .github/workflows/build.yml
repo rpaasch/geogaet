@@ -51,7 +51,7 @@ jobs:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY_ANDROID || secrets.MAPS_API_KEY }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'geogaet' }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: flutter build apk --release --build-number=${{ github.run_number }}
 
       - name: Vis certifikatets SHA-1 (til Google-nøglens app-begrænsning)
