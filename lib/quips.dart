@@ -9,14 +9,14 @@ import 'theme.dart';
 /// Skøre statuslinjer, mens Plonk finder steder – i Sims-ånden:
 /// de skifter hvert sekund og er mere eller mindre umulige.
 const _quipsDa = [
-  'Retikulerer kortnåle …',
+  'Sliber kortnålene …',
   'Folder Grønland sammen …',
   'Tæller køer i Sønderjylland …',
   'Pudser Plonks hove …',
   'Forhandler med Google-bilen …',
   'Skubber Bornholm lidt tættere på …',
   'Kalibrerer æselører …',
-  'Retter højdekurverne ud …',
+  'Støvsuger motorvejene …',
   'Gemmer vejskilte bag buske …',
   'Spørger en måge om vej …',
   'Glatter rundkørsler ud …',
@@ -30,7 +30,7 @@ const _quipsDa = [
   'Vender kompasset på hovedet …',
   'Fodrer Street View-bilen …',
   'Sorterer skyer efter størrelse …',
-  'Strammer meridianerne …',
+  'Puster jordkloden op …',
   'Pakker madpakke til Plonk …',
   'Gætter selv først (for en sikkerheds skyld) …',
   'Flytter Mount Everest 3 cm …',
@@ -38,14 +38,14 @@ const _quipsDa = [
 ];
 
 const _quipsEn = [
-  'Reticulating map pins …',
+  'Sharpening the map pins …',
   'Folding Greenland …',
   'Counting cows in Jutland …',
   "Polishing Plonk's hooves …",
   'Negotiating with the Google car …',
   'Nudging Bornholm a bit closer …',
   'Calibrating donkey ears …',
-  'Straightening contour lines …',
+  'Vacuuming the motorways …',
   'Hiding road signs behind bushes …',
   'Asking a seagull for directions …',
   'Smoothing out roundabouts …',
@@ -59,7 +59,7 @@ const _quipsEn = [
   'Turning the compass upside down …',
   'Feeding the Street View car …',
   'Sorting clouds by size …',
-  'Tightening the meridians …',
+  'Inflating the globe …',
   'Packing a lunch for Plonk …',
   'Guessing first (just in case) …',
   'Moving Mount Everest 3 cm …',
