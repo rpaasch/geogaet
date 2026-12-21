@@ -160,6 +160,7 @@ const _en = <String, String>{
   "Det er en vennekode – du finder dine venner under Venner.":
       "That's a friend code – you'll find your friends under Friends.",
   "Når du spiller med andre via en kode, bliver I automatisk venner. Næste gang kan du starte et spil på skift med dem direkte.": "When you play with others using a code, you automatically become friends. Next time you can start a turn-based game with them directly.",
+  'Version {v}': 'Version {v}',
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

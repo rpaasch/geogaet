@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../insets.dart';
+import '../version.dart';
 import '../l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -1240,14 +1241,27 @@ class _CreditState extends State<_Credit> {
       onTap: _tap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        child: Text.rich(
-          TextSpan(
-            style: TextStyle(
-              fontSize: 12,
-              color: Kort.inkSoft.withValues(alpha: 0.55),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Kort.inkSoft.withValues(alpha: 0.55),
+                ),
+                text: tr('Lavet med ❤️ i Dyssegård'),
+              ),
             ),
-            text: tr('Lavet med ❤️ i Dyssegård'),
-          ),
+            Text(
+              tr('Version {v}', {'v': appVersion}),
+              style: TextStyle(
+                fontSize: 10,
+                color: Kort.inkSoft.withValues(alpha: 0.45),
+              ),
+            ),
+          ],
         ),
       ),
     );
