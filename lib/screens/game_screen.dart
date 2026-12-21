@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../config.dart';
 import '../game_client.dart';
+import '../invite.dart';
 import '../mascot.dart';
 import '../street_view.dart';
 import '../theme.dart';
@@ -289,8 +290,22 @@ class _Lobby extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              Center(
+                child: Builder(
+                  builder: (btn) => FilledButton.icon(
+                    onPressed: () => Invite.share(btn, client.code ?? ''),
+                    icon: const Icon(Icons.ios_share_rounded),
+                    label: Text(tr('Send invitation')),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               Text(
-                tr('Tryk for at kopiere og send den til dine venner.'),
+                tr('Eller tryk på koden for at kopiere den.'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall,
               ),

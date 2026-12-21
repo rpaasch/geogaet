@@ -452,7 +452,9 @@ async function resolveRegionFor(cfg: GameConfig): Promise<Region> {
 
 async function createRoom(env: Env, cfg: Omit<RoomConfig, "code">): Promise<string> {
   for (let i = 0; i < 5; i++) {
-    const code = newCode();
+    // Seks tegn ligesom spil på skift – og koden må ikke være brugt af et af dem.
+    const code = newCode(6);
+    if (await env.TURN.get(env.TURN.idFromName(code)).exists()) continue;
     const stub = env.ROOM.get(env.ROOM.idFromName(code));
     const ok = await stub.init({ ...cfg, code });
     if (ok) return code;
@@ -468,6 +470,17 @@ export default {
 
     // Hjemmesiden på plonkadonk.netdot.dk – filerne ligger i repoets site/-mappe.
     if (url.hostname === "plonkadonk.netdot.dk" && request.method === "GET") {
+      // Invitationslink: /k/KODE viser en side med koden og links til appen.
+      const invite = url.pathname.match(/^\/k\/([A-Za-z0-9]{5,6})\/?$/);
+      if (invite) {
+        const res = await fetch(SITE_BASE + "invite.html", { cf: { cacheTtl: 300, cacheEverything: true } });
+        if (res.ok) {
+          const html = (await res.text()).replaceAll("{{KODE}}", invite[1].toUpperCase());
+          return new Response(html, {
+            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+          });
+        }
+      }
       const site = await serveSite(url.pathname);
       if (site) return site;
     }
@@ -486,6 +499,14 @@ export default {
       return json({ ok: true, app: "geogaet", regions: Object.keys(REGIONS) });
     }
 
+    // Hvad er en kode? Appen har ét kodefelt til både samtidige spil og spil på skift.
+    const codeMatch = url.pathname.match(/^\/api\/codes\/([A-Za-z0-9]{4,8})$/);
+    if (codeMatch) {
+      const code = codeMatch[1].toUpperCase();
+      if (await env.TURN.get(env.TURN.idFromName(code)).exists()) return json({ code, kind: "turn" });
+      if (await env.ROOM.get(env.ROOM.idFromName(code)).exists()) return json({ code, kind: "room" });
+      return json({ error: "Ukendt spilkode." });
+    }
     if (url.pathname === "/api/areas") {
       // Liste over kommuner og postnumre til områdevælgeren i appen.
       const index = await loadIndex();
@@ -530,6 +551,7 @@ export default {
 
       for (let i = 0; i < 5; i++) {
         const code = newCode(6);
+        if (await env.ROOM.get(env.ROOM.idFromName(code)).exists()) continue;
         const res = await env.TURN.get(env.TURN.idFromName(code)).create(
           { ...built, code },
           cleanName(body.name ?? null),
@@ -796,6 +818,10 @@ export class Room extends DurableObject<Env> {
   private nextId = 1;
   private lastResult: Record<string, unknown> | null = null;
   private ready = new Set<string>();
+
+  async exists(): Promise<boolean> {
+    return !!(this.config ?? (await this.ctx.storage.get<RoomConfig>("config")));
+  }
 
   async init(config: RoomConfig): Promise<boolean> {
     const existing = await this.ctx.storage.get<RoomConfig>("config");
@@ -1218,6 +1244,10 @@ export class Turn extends DurableObject<Env> {
       if (g.players.some((p) => !g.guesses[r]?.[p.id])) return r;
     }
     return g.locations.length;
+  }
+
+  async exists(): Promise<boolean> {
+    return !!(await this.load());
   }
 
   async create(

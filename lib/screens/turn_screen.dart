@@ -326,7 +326,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       child: Column(
         children: [
           Text(
-            tr('Giv din ven koden. Den skal skrives under "Har en kode".'),
+            tr('Send en invitation – eller giv din ven koden.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: Kort.paper, fontSize: 15),
           ),
@@ -341,15 +341,23 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          Builder(
+            builder: (btn) => FilledButton.icon(
+              onPressed: () => Invite.share(btn, widget.ref.code),
+              icon: const Icon(Icons.ios_share_rounded),
+              label: Text(tr('Send invitation')),
+              style: FilledButton.styleFrom(
+                backgroundColor: Kort.pin,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 48),
+              ),
+            ),
+          ),
+          TextButton(
             onPressed: _copyCode,
-            icon: const Icon(Icons.copy_rounded, color: Kort.paper),
-            label: Text(
+            child: Text(
               tr('Kopiér koden'),
               style: TextStyle(color: Kort.paper),
-            ),
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Kort.paper),
             ),
           ),
         ],

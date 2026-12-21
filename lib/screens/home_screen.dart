@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../insets.dart';
+import '../invite.dart';
 import '../version.dart';
 import '../l10n.dart';
 
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _links?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -235,11 +239,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (choice == 'live') await _friends();
   }
 
+  StreamSubscription<Uri>? _links;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadTurns();
+    // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
+    _links = AppLinks().uriLinkStream.listen((uri) {
+      final code = Invite.codeFromUri(uri);
+      if (code == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _join(preset: code);
+      });
+    }, onError: (_) {});
     AreaSelection.read().then((a) {
       if (mounted) setState(() => _areas = a);
     });
@@ -385,45 +399,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     c.findOpponents();
   }
 
-  Future<void> _join() async {
+  /// Deltag med en kode. [preset] er en kode fra et invitationslink.
+  Future<void> _join({String? preset}) async {
     final c = await _client();
     if (c == null || !mounted) return;
-    final codeCtrl = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Deltag med kode')),
-        content: TextField(
-          controller: codeCtrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-            LengthLimitingTextInputFormatter(6),
-          ],
-          style: const TextStyle(fontSize: 28, letterSpacing: 6),
-          textAlign: TextAlign.center,
-          decoration: const InputDecoration(hintText: 'ABC12'),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Annullér')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, codeCtrl.text),
-            child: Text(tr('Deltag')),
-          ),
-        ],
-      ),
-    );
+    final code =
+        preset ??
+        await showDialog<String>(
+          context: context,
+          builder: (ctx) => const CodeDialog(),
+        );
     if (code == null || code.trim().length < 4) {
       c.dispose();
       return;
     }
-    // Spil på skift har koder med seks tegn, samtidige spil fem.
+    // Én slags kode: serveren ved, om det er et spil på skift eller et
+    // samtidigt spil. (Ældre samtidige spil havde fem tegn.)
+    var kind = 'room';
     if (code.trim().length == 6) {
+      final known = (await TurnStore.all()).any(
+        (r) => r.code == code.trim().toUpperCase(),
+      );
+      try {
+        kind = known ? 'turn' : await TurnApi.kindOf(code.trim());
+      } catch (e) {
+        c.dispose();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+        return;
+      }
+    }
+    if (kind == 'turn') {
       c.dispose();
       final existing = (await TurnStore.all())
           .where((r) => r.code == code.trim().toUpperCase())
@@ -1243,7 +1250,6 @@ class _CreditState extends State<_Credit> {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text.rich(
               TextSpan(
@@ -1491,6 +1497,163 @@ class _FriendPickerState extends State<_FriendPicker> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Kodefeltet: seks felter, ét tegn i hver. Sender koden, når den er tastet.
+class CodeDialog extends StatefulWidget {
+  const CodeDialog({super.key});
+
+  @override
+  State<CodeDialog> createState() => _CodeDialogState();
+}
+
+class _CodeDialogState extends State<CodeDialog> {
+  static const _len = 6;
+  final _ctrl = TextEditingController();
+  final _focus = FocusNode();
+
+  bool _prefilled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromClipboard();
+    _ctrl.addListener(() {
+      setState(() {});
+      if (_prefilled) {
+        _prefilled = false;
+        return;
+      }
+      if (_ctrl.text.length == _len) {
+        Future.delayed(const Duration(milliseconds: 150), () {
+          if (mounted) Navigator.pop(context, _ctrl.text);
+        });
+      }
+    });
+  }
+
+  /// Har man kopieret en invitation (fx fra hjemmesiden), står koden klar.
+  Future<void> _fromClipboard() async {
+    try {
+      if (!await Clipboard.hasStrings()) return;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final code = Invite.codeFromText(data?.text);
+      if (code == null || !mounted || _ctrl.text.isNotEmpty) return;
+      _prefilled = true;
+      _ctrl.value = TextEditingValue(
+        text: code,
+        selection: TextSelection.collapsed(offset: code.length),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _ctrl.text.toUpperCase();
+    return AlertDialog(
+      title: Text(tr('Deltag med kode')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            tr('Skriv koden, du har fået af den, der startede spillet.'),
+            style: TextStyle(color: Kort.inkSoft),
+          ),
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () => _focus.requestFocus(),
+            child: Stack(
+              children: [
+                // Det rigtige tekstfelt er usynligt – felterne nedenfor viser koden.
+                Opacity(
+                  opacity: 0,
+                  child: SizedBox(
+                    height: 56,
+                    child: TextField(
+                      controller: _ctrl,
+                      focusNode: _focus,
+                      autofocus: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.visiblePassword,
+                      textCapitalization: TextCapitalization.characters,
+                      showCursor: false,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp('[A-Za-z0-9]'),
+                        ),
+                        LengthLimitingTextInputFormatter(_len),
+                      ],
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < _len; i++)
+                      Container(
+                        width: 38,
+                        height: 52,
+                        margin: EdgeInsets.only(right: i == _len - 1 ? 0 : 6),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: i == text.length && _focus.hasFocus
+                                ? Kort.pin
+                                : Kort.ink,
+                            width: i == text.length && _focus.hasFocus
+                                ? 2.5
+                                : 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          i < text.length ? text[i] : '',
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Kort.ink,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(tr('Annullér')),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: _ctrl.text.length >= 5
+                    ? () => Navigator.pop(context, _ctrl.text)
+                    : null,
+                child: Text(tr('Deltag')),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -243,6 +243,15 @@ class TurnApi {
     return ref;
   }
 
+  /// Finder ud af, om en kode hører til et spil på skift ('turn') eller et
+  /// samtidigt spil ('room').
+  static Future<String> kindOf(String code) async {
+    final r = await http
+        .get(_u('/api/codes/${code.toUpperCase()}'))
+        .timeout(const Duration(seconds: 20));
+    return _decode(r)['kind'] as String;
+  }
+
   static Future<TurnState> view(TurnRef ref) async {
     final r = await http
         .get(_u('/api/turns/${ref.code}?token=${ref.token}'))

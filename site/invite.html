@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Du er inviteret til Plonkadonk</title>
+<meta property="og:title" content="Spil Plonkadonk med mig!">
+<meta property="og:description" content="Hvor i verden står du? Tryk for at være med – koden er {{KODE}}.">
+<meta property="og:image" content="https://plonkadonk.netdot.dk/img/plonk.png">
+<meta name="theme-color" content="#EEF0E6">
+<link rel="icon" href="/img/plonk.png">
+<style>
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-800.woff2) format("woff2");font-weight:800;font-display:swap}
+:root{--paper:#EEF0E6;--ink:#12324F;--ink-soft:#4C6276;--pin:#D2412F;--card:#F8F8F4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--paper) url(/img/hoejdekurver.svg) center/cover fixed;color:var(--ink);font-family:Bricolage,system-ui,sans-serif;font-size:18px;line-height:1.5;display:flex;align-items:center;justify-content:center}
+main{width:100%;max-width:460px;padding:40px 24px;text-align:center}
+img{width:120px;height:auto}
+h1{margin:8px 0 6px;font-weight:800;font-size:clamp(34px,9vw,46px);line-height:1.05;letter-spacing:-.02em}
+p{margin:0;color:var(--ink-soft)}
+.code{display:flex;justify-content:center;gap:6px;margin:24px 0 8px}
+.code span{width:44px;height:58px;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid var(--ink);border-radius:12px;font-weight:800;font-size:28px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px 24px;border-radius:999px;font-weight:600;font-size:19px;text-decoration:none;border:2px solid var(--pin);background:var(--pin);color:#fff;margin-top:22px;cursor:pointer;font-family:inherit}
+.btn.ghost{background:var(--card);border-color:var(--ink);color:var(--ink);margin-top:10px}
+h2{margin:36px 0 6px;font-size:20px;font-weight:600}
+.steps{margin:6px 0 0;padding:0;list-style:none;color:var(--ink-soft);font-size:16px}
+.note{margin-top:12px;font-size:15px}
+:focus-visible{outline:3px solid var(--pin);outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+  <img src="/img/plonk.png" alt="Plonk, et lille gråt æsel med en rød kortnål" width="300" height="480">
+  <h1>Du er inviteret!</h1>
+  <p>Spil Plonkadonk – kig dig omkring i Street View og gæt, hvor du står.</p>
+
+  <div class="code" aria-label="Spilkode {{KODE}}" id="code"></div>
+
+  <a class="btn" href="plonkadonk://kode/{{KODE}}">Åbn i Plonkadonk</a>
+
+  <h2>Har du ikke appen?</h2>
+  <ol class="steps">
+    <li>Hent den herunder – koden bliver kopieret med det samme.</li>
+    <li>Åbn appen og tryk “Har en kode”. Så står koden klar.</li>
+  </ol>
+  <a class="btn ghost" data-store href="/android">Hent til Android</a>
+  <a class="btn ghost" data-store href="/iphone">Hent til iPhone</a>
+  <p class="note" id="note" hidden>Koden er kopieret.</p>
+</main>
+<script>
+  var code = "{{KODE}}";
+  var box = document.getElementById("code");
+  code.split("").forEach(function (ch) {
+    var s = document.createElement("span"); s.textContent = ch; box.appendChild(s);
+  });
+  // Koden kopieres, når man går til butikken, så appen kan sætte den ind bagefter.
+  document.querySelectorAll("[data-store]").forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      if (!navigator.clipboard) return;
+      ev.preventDefault();
+      var go = function () { location.href = a.href; };
+      navigator.clipboard.writeText(location.origin + "/k/" + code).then(function () {
+        document.getElementById("note").hidden = false;
+        setTimeout(go, 300);
+      }, go);
+    });
+  });
+</script>
+</body>
+</html>

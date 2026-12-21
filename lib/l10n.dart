@@ -161,6 +161,14 @@ const _en = <String, String>{
       "That's a friend code – you'll find your friends under Friends.",
   "Når du spiller med andre via en kode, bliver I automatisk venner. Næste gang kan du starte et spil på skift med dem direkte.": "When you play with others using a code, you automatically become friends. Next time you can start a turn-based game with them directly.",
   'Version {v}': 'Version {v}',
+  'Skriv koden, du har fået af den, der startede spillet.':
+      'Enter the code you got from whoever started the game.',
+  "Spil Plonkadonk med mig! Tryk på linket, eller brug koden {code} i appen: {url}": "Play Plonkadonk with me! Tap the link, or use the code {code} in the app: {url}",
+  "Invitationen er kopieret": "Invitation copied",
+  "Send invitation": "Send invitation",
+  "Send en invitation – eller giv din ven koden.":
+      "Send an invitation – or give your friend the code.",
+  "Eller tryk på koden for at kopiere den.": "Or tap the code to copy it.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',
