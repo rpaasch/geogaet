@@ -378,6 +378,9 @@ function cleanName(raw: string | null): string {
 }
 
 function json(data: unknown, status = 200): Response {
+  // Fejl, som appen får at se, skrives i loggen (Workers Logs), så de kan findes igen.
+  const err = (data as { error?: unknown } | null)?.error;
+  if (err) console.log(JSON.stringify({ fejl: err, status }));
   return new Response(JSON.stringify(data), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },

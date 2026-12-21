@@ -391,7 +391,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-            LengthLimitingTextInputFormatter(6),
+            // 7 tegn, så en vennekode også kan tastes her.
+            LengthLimitingTextInputFormatter(7),
           ],
           style: const TextStyle(fontSize: 28, letterSpacing: 6),
           textAlign: TextAlign.center,
@@ -412,6 +413,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (code == null || code.trim().length < 4) {
       c.dispose();
+      return;
+    }
+    // En vennekode (syv tegn) tastet her: gør jer til venner i stedet.
+    if (code.trim().length == 7) {
+      c.dispose();
+      try {
+        final p = await FriendsApi.addFriend(_name.text.trim(), code.trim());
+        final f = p.friends
+            .where((f) => f.id == code.trim().toUpperCase())
+            .firstOrNull;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              f == null
+                  ? tr(
+                      'Det er en vennekode – du finder dine venner under Venner.',
+                    )
+                  : tr('{name} er nu din ven', {'name': f.name}),
+            ),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
       return;
     }
     // Spil på skift har koder med seks tegn, samtidige spil fem.

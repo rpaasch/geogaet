@@ -157,6 +157,8 @@ const _en = <String, String>{
   "Ny telefon?": "New phone?",
   "Gem din gendannelseskode, så kan du få dine venner og spil på skift med over på en ny telefon.": "Save your recovery code so you can bring your friends and turn-based games to a new phone.",
   "Vis gendannelseskode": "Show recovery code",
+  "Det er en vennekode – du finder dine venner under Venner.":
+      "That's a friend code – you'll find your friends under Friends.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',
