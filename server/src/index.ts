@@ -35,6 +35,28 @@ interface Region {
 const AREA_BASE = "https://raw.githubusercontent.com/rpaasch/geogaet/main/server/data/areas/";
 const MAX_AREAS = 10;
 
+const SITE_BASE = "https://raw.githubusercontent.com/rpaasch/geogaet/main/site/";
+const SITE_TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  png: "image/png",
+  jpg: "image/jpeg",
+  svg: "image/svg+xml",
+  woff2: "font/woff2",
+};
+
+/** Serverer hjemmesidens filer fra repoet (kun kendte filtyper). */
+async function serveSite(path: string): Promise<Response | null> {
+  const file = path === "/" ? "index.html" : path.slice(1);
+  if (!/^(index\.html|(img|fonts)\/[a-z0-9-]+\.(png|jpg|svg|woff2))$/.test(file)) return null;
+  const ext = file.split(".").pop() ?? "";
+  const ttl = ext === "html" ? 300 : 86400;
+  const res = await fetch(SITE_BASE + file, { cf: { cacheTtl: ttl, cacheEverything: true } });
+  if (!res.ok) return null;
+  return new Response(res.body, {
+    headers: { "content-type": SITE_TYPES[ext], "cache-control": `public, max-age=${ttl}` },
+  });
+}
+
 interface AreaInfo {
   id: string; // k0350 = kommune, p4060 = postnummer
   t: "k" | "p";
@@ -422,6 +444,11 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Hjemmesiden på plonkadonk.netdot.dk – filerne ligger i repoets site/-mappe.
+    if (url.hostname === "plonkadonk.netdot.dk" && request.method === "GET") {
+      const site = await serveSite(url.pathname);
+      if (site) return site;
+    }
     // Kort link til nyeste Android-app.
     if (url.pathname === "/android" || url.pathname === "/apk") {
       return Response.redirect(

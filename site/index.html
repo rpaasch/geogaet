@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plonkadonk – hvor i verden står du?</title>
+<meta name="description" content="Plonkadonk er et lille spil, hvor du står et tilfældigt sted i Street View og skal gætte, hvor du er. Spil alene, med venner eller på skift.">
+<meta property="og:title" content="Plonkadonk">
+<meta property="og:description" content="Hvor i verden står du? Et lille Street View-gættespil med æslet Plonk.">
+<meta property="og:image" content="https://plonkadonk.netdot.dk/img/plonk.png">
+<meta name="theme-color" content="#EEF0E6">
+<link rel="icon" href="/img/plonk.png">
+<style>
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/fonts/bricolage-800.woff2) format("woff2");font-weight:800;font-display:swap}
+:root{
+  --paper:#EEF0E6; --land:#D6E2C3; --ink:#12324F; --ink-soft:#4C6276;
+  --contour:#B58A5E; --pin:#D2412F; --water:#9CC9DD; --card:#F8F8F4;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Bricolage,system-ui,sans-serif;font-size:19px;line-height:1.55}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--pin);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+.measure{max-width:34em}
+
+/* Forsiden: kortpapir med højdekurver */
+.hero{position:relative;overflow:hidden;padding:56px 0 72px}
+.hero::before{content:"";position:absolute;inset:0;background:url(/img/hoejdekurver.svg) center/cover no-repeat;pointer-events:none;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.hero .wrap{position:relative}
+.mark{display:inline-block;position:relative;margin:clamp(130px,26vw,280px) 0 0}
+.mark h1{margin:0;font-weight:800;font-size:clamp(64px,15vw,168px);line-height:.9;letter-spacing:-.035em}
+.mark img{position:absolute;right:-.04em;bottom:84%;width:clamp(82px,17vw,190px);height:auto}
+.tagline{margin:18px 0 0;font-size:clamp(22px,3.2vw,30px);color:var(--ink-soft)}
+.lead{margin:28px 0 0;font-size:21px}
+.buttons{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:16px 26px;border-radius:999px;font-weight:600;font-size:19px;text-decoration:none;border:2px solid var(--ink)}
+.btn.primary{background:var(--pin);border-color:var(--pin);color:#fff}
+.btn.primary:hover{background:#B9372A;border-color:#B9372A}
+.btn.ghost{background:var(--card)}
+.btn.ghost:hover{background:#fff}
+.btn svg{flex:none}
+.note{margin:14px 0 0;font-size:16px;color:var(--ink-soft)}
+
+section{padding:72px 0}
+section+section{border-top:2px solid var(--ink)}
+h2{margin:0 0 28px;font-weight:800;font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em}
+h3{margin:0 0 6px;font-weight:600;font-size:22px;line-height:1.25}
+p{margin:0}
+
+/* Sådan spiller du: tre nåle plantet i rækkefølge */
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:40px;grid-template-columns:repeat(3,1fr)}
+.steps li{position:relative;padding-top:78px}
+.steps .pin{position:absolute;top:0;left:0;width:48px;height:64px}
+.steps .pin span{position:absolute;top:9px;left:0;width:48px;text-align:center;color:#fff;font-weight:800;font-size:20px}
+.steps p{color:var(--ink-soft)}
+
+/* Måder at spille */
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.mode{background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:24px}
+.mode p{color:var(--ink-soft);font-size:17px}
+
+/* Steder */
+.places{display:grid;grid-template-columns:1fr 300px;gap:56px;align-items:center}
+.places .measure{margin-bottom:28px}
+.phone{display:block;width:100%;height:auto;border:2px solid var(--ink);border-radius:34px;background:var(--card)}
+.regions{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
+.regions li{padding:10px 18px;border-radius:12px;border:2px solid var(--ink);background:var(--card);font-weight:600}
+.regions li.own{background:var(--ink);color:var(--paper)}
+.places .measure p+p{margin-top:16px}
+
+
+/* Hent */
+.get{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center}
+.get img{width:180px;height:auto}
+.get .measure p+p{margin-top:12px}
+
+footer{padding:40px 0 56px;color:var(--ink-soft);font-size:16px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+@media (max-width:760px){
+  body{font-size:18px}
+  .hero{padding-top:32px}
+  .steps,.modes,.places,.get{grid-template-columns:1fr}
+  .steps{gap:28px}
+  .get img{width:130px}
+  .phone{max-width:280px;margin:0 auto}
+  section{padding:56px 0}
+}
+@media (prefers-reduced-motion:no-preference){
+  .btn{transition:background-color .15s}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="mark">
+      <img src="/img/plonk.png" alt="Plonk, et lille gråt æsel med en rød kortnål" width="300" height="480">
+      <h1>Plonkadonk</h1>
+    </div>
+    <p class="tagline">Hvor i verden står du?</p>
+    <p class="lead measure">Du bliver sat af et tilfældigt sted i Street View. Kig dig omkring, sæt nålen på kortet, og se hvor tæt du kom. Æslet Plonk hjælper dig med nålen.</p>
+    <div class="buttons">
+      <a class="btn primary" href="/android">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v11.2l4.3-4.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 4.3 4.3V3h2zM5 19h14v2H5z"/></svg>
+        Hent til Android
+      </a>
+      <a class="btn ghost" href="#iphone">Til iPhone</a>
+    </div>
+    <p class="note">Gratis, uden reklamer og uden login.</p>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap">
+    <h2>Sådan spiller du</h2>
+    <ol class="steps">
+      <li>
+        <svg class="pin" viewBox="0 0 48 64" aria-hidden="true"><path fill="#D2412F" stroke="#12324F" stroke-width="3" d="M24 61C24 61 4 37 4 22a20 20 0 0 1 40 0c0 15-20 39-20 39z"/></svg>
+        <span class="pin"><span>1</span></span>
+        <h3>Kig dig omkring</h3>
+        <p>Drej rundt, gå et par skridt ned ad vejen og led efter skilte, nummerplader, vejstriber og bevoksning.</p>
+      </li>
+      <li>
+        <svg class="pin" viewBox="0 0 48 64" aria-hidden="true"><path fill="#D2412F" stroke="#12324F" stroke-width="3" d="M24 61C24 61 4 37 4 22a20 20 0 0 1 40 0c0 15-20 39-20 39z"/></svg>
+        <span class="pin"><span>2</span></span>
+        <h3>Plonk nålen ned</h3>
+        <p>Åbn kortet og sæt nålen, hvor du tror, du står. Bliver du i tvivl, kan du altid hoppe tilbage til startpunktet.</p>
+      </li>
+      <li>
+        <svg class="pin" viewBox="0 0 48 64" aria-hidden="true"><path fill="#D2412F" stroke="#12324F" stroke-width="3" d="M24 61C24 61 4 37 4 22a20 20 0 0 1 40 0c0 15-20 39-20 39z"/></svg>
+        <span class="pin"><span>3</span></span>
+        <h3>Få dine point</h3>
+        <p>Op til 5.000 point pr. runde. Jo tættere på, jo flere. Rammer du helt plet, regner det med konfetti.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Alene eller sammen</h2>
+    <div class="modes">
+      <div class="mode">
+        <h3>Alene</h3>
+        <p>Tag en hurtig tur, når du har fem minutter. Du bestemmer selv, hvornår næste runde starter.</p>
+      </div>
+      <div class="mode">
+        <h3>Samtidig</h3>
+        <p>Op til otte spillere på de samme steder på samme tid. Del en kode, eller find tilfældige modstandere.</p>
+      </div>
+      <div class="mode">
+        <h3>På skift</h3>
+        <p>Spil i dit eget tempo. Når du har gættet, er det de andres tur på samme sted, når det passer dem.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap places">
+    <div>
+      <div class="measure">
+        <h2>Hvor vil du hen?</h2>
+        <p>Hele Danmark, de store byer i verden, Europa eller hele kloden. Eller vælg op til ti kommuner og postnumre, så I kan spille på jeres egen hjemegn.</p>
+        <p>Tiden pr. runde kan sættes fra 30 sekunder til helt fri, og et spil har 3, 5 eller 10 runder.</p>
+      </div>
+      <ul class="regions" aria-label="Områder">
+        <li>Danmark</li>
+        <li>Storbyer</li>
+        <li>Europa</li>
+        <li>Verden</li>
+        <li class="own">Dine egne kommuner og postnumre</li>
+      </ul>
+    </div>
+    <img class="phone" src="/img/forside.jpg" alt="Appens forside med valg af område, antal runder og tid" width="585" height="1266" loading="lazy">
+  </div>
+</section>
+
+<section id="hent">
+  <div class="wrap get">
+    <div class="measure">
+      <h2>Hent spillet</h2>
+      <p><strong>Android:</strong> Hent appen direkte herfra. Første gang skal telefonen have lov til at installere apps fra din browser.</p>
+      <p id="iphone"><strong>iPhone:</strong> Spillet er i test via Apples TestFlight. Spørg Rasmus om en invitation.</p>
+      <div class="buttons">
+        <a class="btn primary" href="/android">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v11.2l4.3-4.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 4.3 4.3V3h2zM5 19h14v2H5z"/></svg>
+          Hent til Android
+        </a>
+      </div>
+    </div>
+    <img src="/img/plonk-ked.png" alt="" width="270" height="300" loading="lazy">
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Lavet med ❤️ i Dyssegård</span>
+    <span>Billeder fra Google Street View</span>
+  </div>
+</footer>
+
+</body>
+</html>
