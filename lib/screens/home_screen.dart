@@ -227,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: Icons.bolt_rounded,
                 title: tr('Samtidig'),
                 text: tr(
-                  'I spiller samme runde på samme tid med en fælles kode.',
+                  'I spiller lige nu, alle på én gang – med ur på. Når alle har gættet, ser I, hvem der kom tættest.',
                 ),
                 onTap: () => Navigator.pop(ctx, 'live'),
               ),

@@ -207,8 +207,8 @@ const _en = <String, String>{
   'På skift': 'Take turns',
   'Du gætter først, så er det din vens tur på samme sted. I spiller, når det passer jer.': 'You guess first, then it’s your friend’s turn at the same spot. Play whenever it suits you.',
   'Samtidig': 'At the same time',
-  'I spiller samme runde på samme tid med en fælles kode.':
-      'Play the same round at the same time with a shared code.',
+  'I spiller lige nu, alle på én gang – med ur på. Når alle har gættet, ser I, hvem der kom tættest.':
+      'You all play right now, at the same time – against the clock. When everyone has guessed, you see who got closest.',
   'Hvad hedder du?': 'What’s your name?',
   'Dit navn': 'Your name',
   'Annullér': 'Cancel',
