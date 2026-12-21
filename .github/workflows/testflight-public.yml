@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   public:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Kører også, når en enkelt Android-test fejler – iOS-buildet kan stadig være fint.
+    # Scriptet venter selv på, at Apple har behandlet det nyeste build.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
