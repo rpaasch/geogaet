@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'l10n.dart';
 
 import 'dart:convert';
@@ -78,7 +80,21 @@ class TurnState {
     required this.panoId,
     required this.players,
     required this.history,
+    this.updated,
   });
+
+  /// Sidste aktivitet. Spillet slettes 7 dage efter.
+  final DateTime? updated;
+  static const lifetime = Duration(days: 7);
+
+  /// Hele dage, til spillet slettes (null, hvis det ikke er tæt på).
+  int? get daysLeft {
+    final u = updated;
+    if (u == null || finished) return null;
+    final left = u.add(lifetime).difference(DateTime.now());
+    final days = (left.inHours / 24).ceil();
+    return days <= 3 ? math.max(days, 0) : null;
+  }
 
   final String code;
   final String regionId;
@@ -131,6 +147,9 @@ class TurnState {
       me: j['me'] as String,
       myTurn: j['myTurn'] as bool,
       panoId: j['panoId'] as String?,
+      updated: j['updated'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(j['updated'] as int)
+          : null,
       players: (j['players'] as List)
           .cast<Map<String, dynamic>>()
           .map(

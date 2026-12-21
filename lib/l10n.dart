@@ -170,6 +170,9 @@ const _en = <String, String>{
       "Send an invitation – or give your friend the code.",
   "Eller tryk på koden for at kopiere den.": "Or tap the code to copy it.",
   "{region} · {n} runder": "{region} · {n} rounds",
+  "Slettes i morgen, hvis ingen spiller": "Deleted tomorrow if nobody plays",
+  "Slettes om {n} dage, hvis ingen spiller":
+      "Deleted in {n} days if nobody plays",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

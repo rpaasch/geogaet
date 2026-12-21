@@ -1225,7 +1225,8 @@ interface TurnGame {
   updated: number;
 }
 
-const TURN_TTL_MS = 30 * 24 * 3600 * 1000;
+/// Et spil på skift slettes efter 7 dage uden aktivitet.
+const TURN_TTL_MS = 7 * 24 * 3600 * 1000;
 
 function newToken(): string {
   const b = new Uint8Array(16);
@@ -1239,7 +1240,15 @@ export class Turn extends DurableObject<Env> {
   private game: TurnGame | null = null;
 
   private async load(): Promise<TurnGame | null> {
-    if (!this.game) this.game = (await this.ctx.storage.get<TurnGame>("game")) ?? null;
+    if (!this.game) {
+      let g = (await this.ctx.storage.get<TurnGame>("game")) ?? null;
+      // Ældre spil havde 30 dage – de udløber nu også efter 7 dages stilhed.
+      if (g && Date.now() - g.updated > TURN_TTL_MS) {
+        await this.ctx.storage.deleteAll();
+        g = null;
+      }
+      this.game = g;
+    }
     return this.game;
   }
 

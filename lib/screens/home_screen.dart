@@ -1396,6 +1396,19 @@ class _TurnTile extends StatelessWidget {
                           color: mine ? Kort.paper : Kort.inkSoft,
                         ),
                       ),
+                      if (s?.daysLeft case final d?)
+                        Text(
+                          d <= 1
+                              ? tr('Slettes i morgen, hvis ingen spiller')
+                              : tr('Slettes om {n} dage, hvis ingen spiller', {
+                                  'n': d,
+                                }),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: mine ? Kort.paper : Kort.pin,
+                          ),
+                        ),
                     ],
                   ),
                 ),
