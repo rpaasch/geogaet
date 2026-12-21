@@ -74,6 +74,10 @@ class GameClient extends ChangeNotifier {
   final String name;
   String regionId;
 
+  /// Ens profil (vennekode + hemmelighed). Spiller man med kode, bliver man
+  /// venner med de andre.
+  Map<String, String>? user;
+
   /// Antal runder og sekunder pr. runde (0 = ingen tidsgrænse).
   /// Sendes med, når man opretter et spil; serveren melder de gældende værdier tilbage.
   int rounds;
@@ -244,6 +248,7 @@ class GameClient extends ChangeNotifier {
     switch (msg['type']) {
       case 'welcome':
         playerId = msg['playerId'] as String;
+        if (user != null) _send({'type': 'hello', 'user': user});
       case 'room':
         code = msg['code'] as String;
         hostId = msg['hostId'] as String?;

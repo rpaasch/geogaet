@@ -207,10 +207,8 @@ class TurnApi {
             if (region == 'custom') 'areas': areas,
             'rounds': rounds,
             'seconds': 0,
-            if (user != null && friends.isNotEmpty) ...{
-              'user': user,
-              'friends': friends,
-            },
+            'user': ?user,
+            if (user != null && friends.isNotEmpty) 'friends': friends,
           }),
         )
         .timeout(const Duration(seconds: 40));
@@ -224,11 +222,15 @@ class TurnApi {
     return ref;
   }
 
-  static Future<TurnRef> join(String code, String name) async {
+  static Future<TurnRef> join(
+    String code,
+    String name, {
+    Map<String, String>? user,
+  }) async {
     final r = await http
         .post(
           _u('/api/turns/${code.toUpperCase()}/join'),
-          body: jsonEncode({'name': name}),
+          body: jsonEncode({'name': name, 'user': ?user}),
         )
         .timeout(const Duration(seconds: 20));
     final j = _decode(r);

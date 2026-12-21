@@ -144,10 +144,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
           if (picked == null) return;
           friends = picked;
-          user = await FriendsApi.credentials(_name.text.trim());
         }
       } catch (_) {}
     }
+    try {
+      user = await FriendsApi.credentials(_name.text.trim());
+    } catch (_) {}
     if (!mounted) return;
     showDialog<void>(
       context: context,
@@ -273,13 +275,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await prefs.setString('region', _region);
     await prefs.setInt('rounds', _rounds);
     await prefs.setInt('seconds', _seconds);
-    return GameClient(
+    final client = GameClient(
       name: name,
       regionId: _region,
       areaIds: _areas.map((a) => a.id).toList(),
       rounds: _rounds,
       seconds: _seconds,
     );
+    // Spiller man med kode, bliver man venner med de andre.
+    try {
+      client.user = await FriendsApi.credentials(name);
+    } catch (_) {}
+    return client;
   }
 
   void _open(GameClient client) {
@@ -391,8 +398,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-            // 7 tegn, så en vennekode også kan tastes her.
-            LengthLimitingTextInputFormatter(7),
+            LengthLimitingTextInputFormatter(6),
           ],
           style: const TextStyle(fontSize: 28, letterSpacing: 6),
           textAlign: TextAlign.center,
@@ -415,33 +421,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       c.dispose();
       return;
     }
-    // En vennekode (syv tegn) tastet her: gør jer til venner i stedet.
-    if (code.trim().length == 7) {
-      c.dispose();
-      try {
-        final p = await FriendsApi.addFriend(_name.text.trim(), code.trim());
-        final f = p.friends
-            .where((f) => f.id == code.trim().toUpperCase())
-            .firstOrNull;
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              f == null
-                  ? tr(
-                      'Det er en vennekode – du finder dine venner under Venner.',
-                    )
-                  : tr('{name} er nu din ven', {'name': f.name}),
-            ),
-          ),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
-      return;
-    }
     // Spil på skift har koder med seks tegn, samtidige spil fem.
     if (code.trim().length == 6) {
       c.dispose();
@@ -450,7 +429,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .firstOrNull;
       try {
         final ref =
-            existing ?? await TurnApi.join(code.trim(), _name.text.trim());
+            existing ??
+            await TurnApi.join(code.trim(), _name.text.trim(), user: c.user);
         if (mounted) await _openTurn(ref);
       } catch (e) {
         if (!mounted) return;

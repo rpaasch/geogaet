@@ -377,6 +377,25 @@ function cleanName(raw: string | null): string {
   return n || "Anonym";
 }
 
+/** Tjekker en spillers id og hemmelighed. Returnerer id'et, hvis de passer. */
+async function verifiedUser(env: Env, user: unknown): Promise<string | null> {
+  const u = user as { id?: unknown; secret?: unknown } | null | undefined;
+  const id = String(u?.id ?? "").toUpperCase();
+  if (!/^[A-Z0-9]{7}$/.test(id)) return null;
+  const ok = await env.USER.get(env.USER.idFromName(id)).checkSecret(String(u?.secret ?? ""));
+  return ok ? id : null;
+}
+
+/** Gør spillere, der har spillet sammen, til venner begge veje. */
+async function befriend(env: Env, ids: string[]) {
+  const unique = [...new Set(ids)];
+  await Promise.all(
+    unique.flatMap((a) =>
+      unique.filter((b) => b !== a).map((b) => env.USER.get(env.USER.idFromName(a)).linkFriend(b)),
+    ),
+  );
+}
+
 function json(data: unknown, status = 200): Response {
   // Fejl, som appen får at se, skrives i loggen (Workers Logs), så de kan findes igen.
   const err = (data as { error?: unknown } | null)?.error;
@@ -496,11 +515,12 @@ export default {
       const built = await buildGameConfig(body);
       if ("error" in built) return json({ error: built.error }, 400);
 
+      const creator = await verifiedUser(env, body.user);
       // Venner, der skal med fra start. De får spillet på deres liste uden kode.
       let invited: { id: string; name: string }[] = [];
       if (Array.isArray(body.friends) && body.friends.length > 0) {
-        const uid = String(body.user?.id ?? "");
-        if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt bruger." }, 400);
+        const uid = creator ?? "";
+        if (!uid) return json({ error: "Ukendt bruger." }, 400);
         const me = await env.USER.get(env.USER.idFromName(uid)).profile(String(body.user?.secret ?? ""));
         if ("error" in me) return json(me, 400);
         const ids = [...new Set(body.friends.map(String))].slice(0, MAX_PLAYERS - 1);
@@ -514,15 +534,20 @@ export default {
           { ...built, code },
           cleanName(body.name ?? null),
           invited.map((f) => f.name),
+          creator ?? undefined,
+          invited.map((f) => f.id),
         );
         if (!res) continue;
         if ("error" in res) return json(res, 400);
         const { others, ...mine } = res;
-        await Promise.all(
-          invited.map((f, k) =>
+        await Promise.all([
+          ...invited.map((f, k) =>
             env.USER.get(env.USER.idFromName(f.id)).addGame({ code, playerId: others[k].playerId, token: others[k].token }),
           ),
-        );
+          ...(creator
+            ? [env.USER.get(env.USER.idFromName(creator)).addGame({ code, playerId: mine.playerId, token: mine.token })]
+            : []),
+        ]);
         return json(mine);
       }
       return json({ error: "Kunne ikke oprette spillet." }, 500);
@@ -584,7 +609,16 @@ export default {
       }
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       if (turnMatch[2] === "/join" && request.method === "POST") {
-        return json(await stub.join(cleanName(body.name as string)));
+        const uid = await verifiedUser(env, body.user);
+        const res = await stub.join(cleanName(body.name as string), uid ?? undefined);
+        if ("error" in res) return json(res);
+        const { uids, ...mine } = res;
+        if (uid) {
+          // Man bliver venner med dem, man spiller med.
+          await befriend(env, uids);
+          await env.USER.get(env.USER.idFromName(uid)).addGame({ code: mine.code, playerId: mine.playerId, token: mine.token });
+        }
+        return json(mine);
       }
       if (turnMatch[2] === "/guess" && request.method === "POST") {
         return json(
@@ -718,6 +752,8 @@ interface Player {
   left?: boolean;
   /// Nyere apps går selv videre med en "klar"-knap.
   manual?: boolean;
+  /// Spillerens profil (vennekode), hvis appen har sendt den.
+  uid?: string;
 }
 
 /// Venter man på "klar" fra flere spillere, går det alligevel videre efter så lang tid.
@@ -929,7 +965,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private onMessage(player: Player, data: unknown) {
-    let msg: { type?: string; lat?: number; lng?: number };
+    let msg: { type?: string; lat?: number; lng?: number; user?: unknown };
     try {
       msg = JSON.parse(typeof data === "string" ? data : "");
     } catch {
@@ -951,6 +987,13 @@ export class Room extends DurableObject<Env> {
       this.onLeave(player);
     } else if (msg.type === "ping") {
       this.send(player, { type: "pong" });
+    } else if (msg.type === "hello" && !this.config?.quick) {
+      // Spillere i et spil med kode bliver venner. Ikke ved tilfældige modstandere.
+      void verifiedUser(this.env, msg.user).then((uid) => {
+        if (!uid) return;
+        player.uid = uid;
+        if (this.phase !== "lobby") void this.befriendPlayers();
+      });
     }
   }
 
@@ -985,8 +1028,15 @@ export class Room extends DurableObject<Env> {
     return resolveRegionFor(this.config!);
   }
 
+  private async befriendPlayers() {
+    if (this.config?.quick) return;
+    const uids = [...this.players.values()].map((p) => p.uid).filter((u): u is string => !!u);
+    if (uids.length >= 2) await befriend(this.env, uids);
+  }
+
   private async start() {
     if (this.phase !== "lobby" || this.connectedCount() === 0) return;
+    void this.befriendPlayers();
     this.clearTimers();
     this.phase = "loading";
     this.broadcastRoom();
@@ -1119,6 +1169,8 @@ interface TurnPlayer {
   id: string;
   name: string;
   token: string;
+  /// Spillerens profil (vennekode), hvis appen sendte den.
+  uid?: string;
 }
 
 interface TurnGame {
@@ -1168,7 +1220,13 @@ export class Turn extends DurableObject<Env> {
     return g.locations.length;
   }
 
-  async create(cfg: GameConfig & { code: string }, name: string, otherNames: string[] = []) {
+  async create(
+    cfg: GameConfig & { code: string },
+    name: string,
+    otherNames: string[] = [],
+    uid?: string,
+    otherUids: string[] = [],
+  ) {
     if (await this.load()) return null; // koden er optaget
     let region: Region;
     let budget = 45;
@@ -1181,8 +1239,13 @@ export class Turn extends DurableObject<Env> {
     const locations = await findLocations(region, this.env.MAPS_API_KEY, cfg.rounds, budget);
     if (locations.length === 0) return { error: "Kunne ikke finde Street View-steder. Prøv igen." };
     const { code, ...rest } = cfg;
-    const me: TurnPlayer = { id: "1", name, token: newToken() };
-    const others: TurnPlayer[] = otherNames.map((n, i) => ({ id: String(i + 2), name: n, token: newToken() }));
+    const me: TurnPlayer = { id: "1", name, token: newToken(), uid };
+    const others: TurnPlayer[] = otherNames.map((n, i) => ({
+      id: String(i + 2),
+      name: n,
+      token: newToken(),
+      uid: otherUids[i],
+    }));
     this.game = {
       code,
       cfg: rest,
@@ -1200,16 +1263,18 @@ export class Turn extends DurableObject<Env> {
     };
   }
 
-  async join(name: string) {
+  async join(name: string, uid?: string) {
     const g = await this.load();
     if (!g) return { error: "Ukendt spilkode." };
     // Man kan være med, indtil første runde er spillet færdig.
     if (this.current(g) > 0) return { error: "Spillet er allerede i gang." };
     if (g.players.length >= MAX_PLAYERS) return { error: "Spillet er fuldt." };
-    const p: TurnPlayer = { id: String(g.players.length + 1), name, token: newToken() };
+    const p: TurnPlayer = { id: String(g.players.length + 1), name, token: newToken(), uid };
     g.players.push(p);
     await this.save();
-    return { code: g.code, playerId: p.id, token: p.token };
+    // De andre spilleres profiler, så I kan blive venner.
+    const uids = g.players.map((q) => q.uid).filter((u): u is string => !!u);
+    return { code: g.code, playerId: p.id, token: p.token, uids };
   }
 
   async view(token: string) {
@@ -1321,6 +1386,10 @@ export class User extends DurableObject<Env> {
     this.data = { id, secret: newToken(), name, friends: [], games: [] };
     await this.save();
     return { id, secret: this.data.secret };
+  }
+
+  async checkSecret(secret: string): Promise<boolean> {
+    return (await this.auth(secret)) !== null;
   }
 
   async publicName(): Promise<string | null> {
