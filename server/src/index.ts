@@ -449,6 +449,10 @@ export default {
       const site = await serveSite(url.pathname);
       if (site) return site;
     }
+    // Kort link til det offentlige TestFlight-link (iPhone).
+    if (url.pathname === "/iphone" || url.pathname === "/ios") {
+      return Response.redirect("https://testflight.apple.com/join/26atYEr1", 302);
+    }
     // Kort link til nyeste Android-app.
     if (url.pathname === "/android" || url.pathname === "/apk") {
       return Response.redirect(
