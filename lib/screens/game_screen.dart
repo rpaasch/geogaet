@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../config.dart';
+import '../dialogs.dart';
 import '../game_client.dart';
 import '../invite.dart';
 import '../mascot.dart';
@@ -91,16 +92,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               ? tr('Dine point i dette spil går tabt.')
               : tr('Du kan ikke komme tilbage i samme spil.'),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Bliv')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Afbryd')),
-          ),
-        ],
+        actions: confirmActions(ctx, keep: tr('Bliv'), destroy: tr('Afbryd')),
       ),
     );
     return leave ?? false;

@@ -115,16 +115,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         content: Text(
           tr('Spillet forsvinder fra din liste. De andre kan stadig se det.'),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Behold')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Fjern')),
-          ),
-        ],
+        actions: confirmActions(ctx, keep: tr('Behold'), destroy: tr('Fjern')),
       ),
     );
     if (ok != true) return;

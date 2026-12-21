@@ -3,6 +3,7 @@ import '../l10n.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../dialogs.dart';
 import '../friends.dart';
 import '../mascot.dart';
 import '../theme.dart';
@@ -164,16 +165,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Fjern {name}?', {'name': f.name})),
         content: Text(tr('I forsvinder fra hinandens venneliste.')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Behold')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Fjern')),
-          ),
-        ],
+        actions: confirmActions(ctx, keep: tr('Behold'), destroy: tr('Fjern')),
       ),
     );
     if (ok != true) return;
