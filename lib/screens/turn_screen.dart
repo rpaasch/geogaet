@@ -661,17 +661,18 @@ class _TurnRoundResult extends StatelessWidget {
                             style: const TextStyle(color: Kort.inkSoft),
                           ),
                         ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: const ButtonStyle(
-                          minimumSize: WidgetStatePropertyAll(
-                            Size.fromHeight(54),
-                          ),
-                        ),
-                        child: Text(tr('Videre')),
-                      ),
                     ],
+                  ),
+                ),
+                // "Videre" står altid fast nederst – man skal ikke scrolle efter den.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: const ButtonStyle(
+                      minimumSize: WidgetStatePropertyAll(Size.fromHeight(54)),
+                    ),
+                    child: Text(tr('Videre')),
                   ),
                 ),
               ],
