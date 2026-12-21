@@ -12,6 +12,7 @@ import '../config.dart';
 import '../game_client.dart';
 import '../invite.dart';
 import '../mascot.dart';
+import '../quips.dart';
 import '../street_view.dart';
 import '../theme.dart';
 import '../turns.dart';
@@ -44,7 +45,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
   // Indlæsningen vises mindst så længe, at man kan nå at se Plonk hoppe –
   // ellers blinker den bare forbi, når serveren er hurtig.
-  static const _minLoading = Duration(milliseconds: 1600);
+  static const _minLoading = Duration(milliseconds: 2600);
   DateTime? _loadingSince;
   Timer? _hold;
 
@@ -160,7 +161,13 @@ class _Waiting extends StatelessWidget {
                   ? const BouncingMascot(size: 110)
                   : const CircularProgressIndicator(),
               const SizedBox(height: 16),
-              Text(text, style: Theme.of(context).textTheme.titleMedium),
+              // Mens Plonk finder steder, skifter teksten hele tiden.
+              mascot
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 24),
+                      child: LoadingQuips(),
+                    )
+                  : Text(text, style: Theme.of(context).textTheme.titleMedium),
             ],
           ),
         ),

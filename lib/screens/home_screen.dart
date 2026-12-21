@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../insets.dart';
 import '../invite.dart';
+import '../quips.dart';
 import '../version.dart';
 import '../l10n.dart';
 
@@ -165,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           children: [
             BouncingMascot(size: 90),
             SizedBox(height: 12),
-            Text(tr('Plonk finder steder …'), textAlign: TextAlign.center),
+            LoadingQuips(),
           ],
         ),
       ),
