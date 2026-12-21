@@ -3,7 +3,7 @@ name: Byg apps
 on:
   push:
     branches: [main]
-    paths-ignore: ["server/**", "**.md", "ops/**", ".github/workflows/certs.yml"]
+    paths-ignore: ["server/**", "site/**", "**.md", "ops/**", ".github/workflows/certs.yml", ".github/workflows/testflight-public.yml"]
   workflow_dispatch:
 
 permissions:

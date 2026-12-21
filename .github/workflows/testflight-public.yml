@@ -1,0 +1,36 @@
+name: TestFlight – offentligt link
+
+# Tilføjer nyeste iOS-build til den offentlige testergruppe og sender det til
+# Apples beta-gennemgang. Linket lægges i udgivelsen "testflight".
+on:
+  push:
+    branches: [main]
+    paths: ["ops/testflight_public.py", ".github/workflows/testflight-public.yml"]
+  workflow_run:
+    workflows: ["Byg apps"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  public:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install pyjwt[crypto] requests
+      - run: python ops/testflight_public.py 2>&1 | tee testflight.log
+      - name: Læg linket i udgivelsen "testflight"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete testflight --yes --cleanup-tag 2>/dev/null || true
+          gh release create testflight --prerelease --title "TestFlight" \
+            --notes "$(cat testflight_link.txt 2>/dev/null)" testflight.log
