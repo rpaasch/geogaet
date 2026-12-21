@@ -63,6 +63,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => FriendsScreen(name: _name.text.trim())),
     );
+    // En gendannet profil kan have et andet navn.
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('name');
+    if (mounted && saved != null && saved != _name.text) {
+      setState(() => _name.text = saved);
+    }
     _loadTurns();
   }
 

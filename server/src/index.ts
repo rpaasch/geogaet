@@ -535,7 +535,7 @@ export default {
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
     }
-    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend)$/);
+    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games)$/);
     if (userMatch && request.method === "POST") {
       const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -554,6 +554,16 @@ export default {
         if ("error" in res) return json(res);
         await friend.linkFriend(userMatch[1].toUpperCase());
         return json(await stub.profile(secret));
+      }
+      // Gemmer et spil på skift hos spilleren, så det kan gendannes på en ny telefon.
+      if (userMatch[2] === "games") {
+        const code = String(body.code ?? "").toUpperCase();
+        const playerId = String(body.playerId ?? "");
+        const token = String(body.token ?? "");
+        if (!/^[A-Z0-9]{6}$/.test(code) || !/^\d{1,2}$/.test(playerId) || !/^[0-9a-f]{32}$/.test(token)) {
+          return json({ error: "Ugyldigt spil." });
+        }
+        return json(await stub.addOwnGame(secret, { code, playerId, token }));
       }
       if (userMatch[2] === "unfriend") {
         const fid = String(body.friendId ?? "");
@@ -1359,6 +1369,14 @@ export class User extends DurableObject<Env> {
     if (!d) return;
     d.friends = d.friends.filter((f) => f !== friendId);
     await this.save();
+  }
+
+  async addOwnGame(secret: string, ref: { code: string; playerId: string; token: string }) {
+    const d = await this.auth(secret);
+    if (!d) return { error: "Ukendt bruger." };
+    d.games = [ref, ...d.games.filter((g) => g.code !== ref.code)].slice(0, 50);
+    await this.save();
+    return { ok: true };
   }
 
   async addGame(ref: { code: string; playerId: string; token: string }) {

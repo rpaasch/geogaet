@@ -107,7 +107,9 @@ class FriendsApi {
     return {'id': id, 'secret': secret};
   }
 
-  /// Tager spil, som venner har startet, med i listen på telefonen.
+  /// Holder spil på skift ens mellem telefonen og serveren: spil, som venner
+  /// har startet, kommer med i listen, og telefonens egne spil gemmes på
+  /// serveren, så de kan gendannes på en ny telefon.
   static Future<void> syncGames(Profile p) async {
     final mine = await TurnStore.all();
     final hidden = await TurnStore.hidden();
@@ -117,5 +119,121 @@ class FriendsApi {
       }
       await TurnStore.add(g);
     }
+    final missing = mine.where((m) => !p.games.any((g) => g.code == m.code));
+    if (missing.isEmpty) return;
+    final (id, secret) = await _me(p.name);
+    for (final g in missing) {
+      try {
+        await http
+            .post(
+              _u('/api/users/$id/games'),
+              body: jsonEncode({'secret': secret, ...g.toJson()}),
+            )
+            .timeout(const Duration(seconds: 20));
+      } catch (_) {}
+    }
+  }
+
+  // ---------- Gendannelseskode ----------
+  // Vennekoden plus hemmeligheden i base32 (uden I, L, O og U), så den kan
+  // skrives af uden forvekslinger: fx K7Q2M9X-ABCD-EFGH-…
+
+  static const _b32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+  static String _encode(String hex) {
+    var bits = '';
+    for (var i = 0; i < hex.length; i += 2) {
+      bits += int.parse(
+        hex.substring(i, i + 2),
+        radix: 16,
+      ).toRadixString(2).padLeft(8, '0');
+    }
+    while (bits.length % 5 != 0) {
+      bits += '0';
+    }
+    final out = StringBuffer();
+    for (var i = 0; i < bits.length; i += 5) {
+      out.write(_b32[int.parse(bits.substring(i, i + 5), radix: 2)]);
+    }
+    return out.toString();
+  }
+
+  static String? _decodeSecret(String code) {
+    var bits = '';
+    for (final ch in code.split('')) {
+      final v = _b32.indexOf(ch);
+      if (v < 0) return null;
+      bits += v.toRadixString(2).padLeft(5, '0');
+    }
+    if (bits.length < 128) return null;
+    final out = StringBuffer();
+    for (var i = 0; i < 128; i += 8) {
+      out.write(
+        int.parse(
+          bits.substring(i, i + 8),
+          radix: 2,
+        ).toRadixString(16).padLeft(2, '0'),
+      );
+    }
+    return out.toString();
+  }
+
+  /// Gør en indtastet kode ren: store bogstaver, kun tegn fra alfabetet.
+  static String cleanCode(String code) => code
+      .toUpperCase()
+      .replaceAll('O', '0')
+      .replaceAll(RegExp('[IL]'), '1')
+      .replaceAll(RegExp('[^0-9A-Z]'), '');
+
+  /// Laver koden ud fra vennekode og hemmelighed (til test og visning).
+  static String formatCode(String id, String secret) {
+    final body = _encode(secret);
+    final groups = [
+      for (var i = 0; i < body.length; i += 4)
+        body.substring(i, (i + 4).clamp(0, body.length)),
+    ];
+    return [id, ...groups].join('-');
+  }
+
+  /// Læser vennekode og hemmelighed ud af en kode, eller null.
+  static (String, String)? parseCode(String code) {
+    final clean = cleanCode(code);
+    if (clean.length != 7 + 26) return null;
+    final secret = _decodeSecret(clean.substring(7));
+    if (secret == null) return null;
+    return (clean.substring(0, 7), secret);
+  }
+
+  /// Koden, man skal gemme for at kunne gendanne sin profil.
+  static Future<String> recoveryCode(String name) async {
+    final (id, secret) = await _me(name);
+    return formatCode(id, secret);
+  }
+
+  /// Gendanner en profil fra en kode og gemmer den på telefonen.
+  static Future<Profile> restore(String code) async {
+    final parsed = parseCode(code);
+    if (parsed == null) {
+      throw TurnException(
+        tr('Koden ser ikke rigtig ud. Tjek den og prøv igen.'),
+      );
+    }
+    final (id, secret) = parsed;
+    final r = await http
+        .post(_u('/api/users/$id/me'), body: jsonEncode({'secret': secret}))
+        .timeout(const Duration(seconds: 20));
+    Map<String, dynamic> j;
+    try {
+      j = _decode(r);
+    } on TurnException {
+      throw TurnException(tr('Koden passer ikke til nogen profil.'));
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user_id', id);
+    await prefs.setString('user_secret', secret);
+    final p = _profile(j);
+    await prefs.setString('name', p.name);
+    await syncGames(p);
+    return p;
   }
 }
