@@ -40,11 +40,20 @@ class Invite {
   }
 
   /// Åbner telefonens del-menu med invitationen.
-  static Future<void> share(BuildContext context, String code) async {
+  /// [about] beskriver spillet, fx "Danmark · 5 runder".
+  static Future<void> share(
+    BuildContext context,
+    String code, {
+    String about = '',
+  }) async {
     final box = context.findRenderObject() as RenderBox?;
     final text = tr(
-      'Spil Plonkadonk med mig! Tryk på linket, eller brug koden {code} i appen: {url}',
-      {'code': code.toUpperCase(), 'url': url(code)},
+      'Spil Plonkadonk med mig! {about}Tryk på linket, eller brug koden {code} i appen: {url}',
+      {
+        'about': about.isEmpty ? '' : '($about) ',
+        'code': code.toUpperCase(),
+        'url': url(code),
+      },
     );
     try {
       await SharePlus.instance.share(

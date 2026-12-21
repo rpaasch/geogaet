@@ -294,7 +294,14 @@ class _Lobby extends StatelessWidget {
               Center(
                 child: Builder(
                   builder: (btn) => FilledButton.icon(
-                    onPressed: () => Invite.share(btn, client.code ?? ''),
+                    onPressed: () => Invite.share(
+                      btn,
+                      client.code ?? '',
+                      about: tr('{region} · {n} runder', {
+                        'region': client.regionName,
+                        'n': client.rounds,
+                      }),
+                    ),
                     icon: const Icon(Icons.ios_share_rounded),
                     label: Text(tr('Send invitation')),
                     style: FilledButton.styleFrom(
@@ -311,6 +318,16 @@ class _Lobby extends StatelessWidget {
               ),
               const SizedBox(height: 24),
             ],
+            // Hvad er det for et spil – så man ved, hvad man inviterer til.
+            Text(
+              client.regionName,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: Kort.ink,
+              ),
+            ),
+            const SizedBox(height: 2),
             Text(
               client.seconds == 0
                   ? tr('{n} runder · ingen tidsgrænse', {'n': client.rounds})

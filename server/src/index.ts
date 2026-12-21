@@ -503,8 +503,11 @@ export default {
     const codeMatch = url.pathname.match(/^\/api\/codes\/([A-Za-z0-9]{4,8})$/);
     if (codeMatch) {
       const code = codeMatch[1].toUpperCase();
-      if (await env.TURN.get(env.TURN.idFromName(code)).exists()) return json({ code, kind: "turn" });
-      if (await env.ROOM.get(env.ROOM.idFromName(code)).exists()) return json({ code, kind: "room" });
+      // Med et kort resumé, så invitationssiden kan vise, hvad man siger ja til.
+      const turn = await env.TURN.get(env.TURN.idFromName(code)).summary();
+      if (turn) return json({ code, kind: "turn", ...turn });
+      const room = await env.ROOM.get(env.ROOM.idFromName(code)).summary();
+      if (room) return json({ code, kind: "room", ...room });
       return json({ error: "Ukendt spilkode." });
     }
     if (url.pathname === "/api/areas") {
@@ -821,6 +824,20 @@ export class Room extends DurableObject<Env> {
 
   async exists(): Promise<boolean> {
     return !!(this.config ?? (await this.ctx.storage.get<RoomConfig>("config")));
+  }
+
+  async summary() {
+    const c = this.config ?? (await this.ctx.storage.get<RoomConfig>("config")) ?? null;
+    if (!c) return null;
+    const host = this.hostId ? this.players.get(this.hostId)?.name : undefined;
+    return {
+      regionName: c.regionName ?? REGIONS[c.region]?.name ?? "",
+      rounds: c.rounds,
+      seconds: c.seconds,
+      host: host ?? null,
+      players: [...this.players.values()].filter((p) => p.ws).length,
+      open: this.phase === "lobby",
+    };
   }
 
   async init(config: RoomConfig): Promise<boolean> {
@@ -1248,6 +1265,19 @@ export class Turn extends DurableObject<Env> {
 
   async exists(): Promise<boolean> {
     return !!(await this.load());
+  }
+
+  async summary() {
+    const g = await this.load();
+    if (!g) return null;
+    return {
+      regionName: g.cfg.regionName ?? REGIONS[g.cfg.region]?.name ?? "",
+      rounds: g.locations.length,
+      seconds: 0,
+      host: g.players[0]?.name ?? null,
+      players: g.players.length,
+      open: this.current(g) === 0 && g.players.length < MAX_PLAYERS,
+    };
   }
 
   async create(

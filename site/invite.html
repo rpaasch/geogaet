@@ -28,6 +28,10 @@ p{margin:0;color:var(--ink-soft)}
 h2{margin:36px 0 6px;font-size:20px;font-weight:600}
 .steps{margin:6px 0 0;padding:0;list-style:none;color:var(--ink-soft);font-size:16px}
 .note{margin-top:12px;font-size:15px}
+.game{margin:18px auto 0;padding:14px 18px;background:var(--card);border:2px solid var(--ink);border-radius:16px;max-width:340px}
+.game b{display:block;font-size:24px;font-weight:800;line-height:1.2}
+.game span{color:var(--ink-soft);font-size:16px}
+.game.closed{border-color:var(--pin)}
 :focus-visible{outline:3px solid var(--pin);outline-offset:3px}
 </style>
 </head>
@@ -35,7 +39,8 @@ h2{margin:36px 0 6px;font-size:20px;font-weight:600}
 <main>
   <img src="/img/plonk.png" alt="Plonk, et lille gråt æsel med en rød kortnål" width="300" height="480">
   <h1>Du er inviteret!</h1>
-  <p>Spil Plonkadonk – kig dig omkring i Street View og gæt, hvor du står.</p>
+  <p id="who">Spil Plonkadonk – kig dig omkring i Street View og gæt, hvor du står.</p>
+  <div class="game" id="game" hidden></div>
 
   <div class="code" aria-label="Spilkode {{KODE}}" id="code"></div>
 
@@ -56,6 +61,23 @@ h2{margin:36px 0 6px;font-size:20px;font-weight:600}
   code.split("").forEach(function (ch) {
     var s = document.createElement("span"); s.textContent = ch; box.appendChild(s);
   });
+  // Hvad er det for et spil? Vises, så man ved, hvad man siger ja til.
+  fetch("/api/codes/" + code).then(function (r) { return r.json(); }).then(function (g) {
+    if (!g || g.error) return;
+    var who = document.getElementById("who");
+    var kind = g.kind === "turn" ? "et spil på skift" : "et spil";
+    who.textContent = g.host ? g.host + " inviterer dig til " + kind + "." : "Du er inviteret til " + kind + ".";
+    var parts = [g.rounds + " runder"];
+    if (g.kind === "turn") parts.push("spil når det passer dig");
+    else parts.push(g.seconds ? g.seconds + " sek. pr. runde" : "ingen tidsgrænse");
+    var box = document.getElementById("game");
+    box.innerHTML = "";
+    var b = document.createElement("b"); b.textContent = g.regionName; box.appendChild(b);
+    var sp = document.createElement("span"); sp.textContent = g.open ? parts.join(" · ") : "Spillet er allerede gået i gang."; box.appendChild(sp);
+    if (!g.open) box.classList.add("closed");
+    box.hidden = false;
+  }).catch(function () {});
+
   // Koden kopieres, når man går til butikken, så appen kan sætte den ind bagefter.
   document.querySelectorAll("[data-store]").forEach(function (a) {
     a.addEventListener("click", function (ev) {
