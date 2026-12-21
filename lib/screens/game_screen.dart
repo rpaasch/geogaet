@@ -14,6 +14,7 @@ import '../game_client.dart';
 import '../invite.dart';
 import '../mascot.dart';
 import '../quips.dart';
+import '../scroll_hint.dart';
 import '../street_view.dart';
 import '../theme.dart';
 import '../turns.dart';
@@ -1018,23 +1019,26 @@ class _ResultState extends State<_Result> with SingleTickerProviderStateMixin {
                     if (multi)
                       Expanded(
                         flex: 3,
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          children: [
-                            for (var i = 0; i < client.results.length; i++)
-                              _StandingRow(
-                                rank: i + 1,
-                                name: client.results[i].name,
-                                detail: client.results[i].km == null
-                                    ? tr('Nåede ikke at gætte')
-                                    : _formatKm(client.results[i].km!),
-                                points: '+${client.results[i].points}',
-                                total: client.results[i].total,
-                                me:
-                                    client.results[i].playerId ==
-                                    client.playerId,
-                              ),
-                          ],
+                        child: ScrollHint(
+                          builder: (sc) => ListView(
+                            controller: sc,
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            children: [
+                              for (var i = 0; i < client.results.length; i++)
+                                _StandingRow(
+                                  rank: i + 1,
+                                  name: client.results[i].name,
+                                  detail: client.results[i].km == null
+                                      ? tr('Nåede ikke at gætte')
+                                      : _formatKm(client.results[i].km!),
+                                  points: '+${client.results[i].points}',
+                                  total: client.results[i].total,
+                                  me:
+                                      client.results[i].playerId ==
+                                      client.playerId,
+                                ),
+                            ],
+                          ),
                         ),
                       )
                     else

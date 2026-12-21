@@ -572,7 +572,7 @@ class _TurnRoundResult extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  flex: 5,
+                  flex: 4,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: ClipRRect(
@@ -601,67 +601,72 @@ class _TurnRoundResult extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  flex: 4,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          ReactingMascot(happy: happy, size: 76),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _SpeechBubble(text: line),
-                                const SizedBox(height: 6),
-                                Text(
-                                  tr('{n} point', {'n': myPoints}),
-                                  style: const TextStyle(
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.w800,
-                                    color: Kort.ink,
-                                  ),
-                                ),
-                                if (mine != null)
+                  flex: 5,
+                  child: ScrollHint(
+                    builder: (sc) => ListView(
+                      controller: sc,
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            ReactingMascot(happy: happy, size: 76),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _SpeechBubble(text: line),
+                                  const SizedBox(height: 6),
                                   Text(
-                                    _kmText(mine.km),
-                                    style: const TextStyle(color: Kort.inkSoft),
+                                    tr('{n} point', {'n': myPoints}),
+                                    style: const TextStyle(
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w800,
+                                      color: Kort.ink,
+                                    ),
                                   ),
-                              ],
+                                  if (mine != null)
+                                    Text(
+                                      _kmText(mine.km),
+                                      style: const TextStyle(
+                                        color: Kort.inkSoft,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _ScoreBar(value: myPoints / 5000),
+                        const SizedBox(height: 16),
+                        for (var i = 0; i < round.guesses.length; i++)
+                          _StandingRow(
+                            rank: i + 1,
+                            name: round.guesses[i].name,
+                            detail: _kmText(round.guesses[i].km),
+                            points: '+${round.guesses[i].points}',
+                            total: state.players
+                                .firstWhere(
+                                  (p) => p.id == round.guesses[i].playerId,
+                                )
+                                .total,
+                            me: round.guesses[i].playerId == state.me,
+                          ),
+                        if (missing.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              tr(
+                                'Nu er det {names}s tur på samme sted. Du ser gættet, når det er sendt.',
+                                {'names': trJoin(missing)},
+                              ),
+                              style: const TextStyle(color: Kort.inkSoft),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _ScoreBar(value: myPoints / 5000),
-                      const SizedBox(height: 16),
-                      for (var i = 0; i < round.guesses.length; i++)
-                        _StandingRow(
-                          rank: i + 1,
-                          name: round.guesses[i].name,
-                          detail: _kmText(round.guesses[i].km),
-                          points: '+${round.guesses[i].points}',
-                          total: state.players
-                              .firstWhere(
-                                (p) => p.id == round.guesses[i].playerId,
-                              )
-                              .total,
-                          me: round.guesses[i].playerId == state.me,
-                        ),
-                      if (missing.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            tr(
-                              'Nu er det {names}s tur på samme sted. Du ser gættet, når det er sendt.',
-                              {'names': trJoin(missing)},
-                            ),
-                            style: const TextStyle(color: Kort.inkSoft),
-                          ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 // "Videre" står altid fast nederst – man skal ikke scrolle efter den.
