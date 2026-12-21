@@ -371,9 +371,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       for (var i = 0; i < sorted.length; i++)
         _StandingRow(
           rank: i + 1,
-          name: sorted[i].id == s.me
-              ? tr('{name} (dig)', {'name': sorted[i].name})
-              : sorted[i].name,
+          // _StandingRow tilføjer selv "(dig)".
+          name: sorted[i].name,
           detail: s.finished
               ? ''
               : sorted[i].done
