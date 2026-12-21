@@ -30,13 +30,13 @@ a{color:inherit}
 .hero{position:relative;overflow:hidden;padding:56px 0 72px}
 .hero::before{content:"";position:absolute;inset:0;background:url(/img/hoejdekurver.svg) center/cover no-repeat;pointer-events:none;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 .hero .wrap{position:relative}
-.mark{display:inline-block;position:relative;margin:clamp(130px,26vw,280px) 0 0}
+.mark{display:inline-block;position:relative;margin:clamp(150px,28vw,310px) 0 0}
 .mark h1{margin:0;font-weight:800;font-size:clamp(64px,15vw,168px);line-height:.9;letter-spacing:-.035em}
 .mark img{position:absolute;right:-.04em;bottom:84%;width:clamp(82px,17vw,190px);height:auto}
 .tagline{margin:18px 0 0;font-size:clamp(22px,3.2vw,30px);color:var(--ink-soft)}
 .lead{margin:28px 0 0;font-size:21px}
 .buttons{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;gap:10px;padding:16px 26px;border-radius:999px;font-weight:600;font-size:19px;text-decoration:none;border:2px solid var(--ink)}
+.btn{display:inline-flex;justify-content:center;min-width:250px;align-items:center;gap:10px;padding:16px 26px;border-radius:999px;font-weight:600;font-size:19px;text-decoration:none;border:2px solid var(--ink)}
 .btn.primary{background:var(--pin);border-color:var(--pin);color:#fff}
 .btn.primary:hover{background:#B9372A;border-color:#B9372A}
 .btn.ghost{background:var(--card)}
@@ -109,7 +109,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v11.2l4.3-4.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 4.3 4.3V3h2zM5 19h14v2H5z"/></svg>
         Hent til Android
       </a>
-      <a class="btn ghost" href="/iphone">Hent til iPhone</a>
+      <a class="btn primary" href="/iphone">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v11.2l4.3-4.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 4.3 4.3V3h2zM5 19h14v2H5z"/></svg>
+        Hent til iPhone
+      </a>
     </div>
     <p class="note">Gratis og uden reklamer. På iPhone kører spillet via Apples TestFlight-app.</p>
   </div>
