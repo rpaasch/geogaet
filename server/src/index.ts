@@ -361,7 +361,7 @@ function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): num
 }
 
 function points(km: number, region: Region): number {
-  if (km < 0.05) return 5000;
+  if (km < 0.025) return 5000; // under 25 m: fuld pot, som i GeoGuessr
   return Math.round(5000 * Math.exp(-km / region.scaleKm));
 }
 
