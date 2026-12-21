@@ -422,6 +422,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Kort link til nyeste Android-app.
+    if (url.pathname === "/android" || url.pathname === "/apk") {
+      return Response.redirect(
+        "https://github.com/rpaasch/geogaet/releases/download/nyeste/plonkadonk.apk",
+        302,
+      );
+    }
     if (url.pathname === "/" || url.pathname === "/health") {
       return json({ ok: true, app: "geogaet", regions: Object.keys(REGIONS) });
     }
