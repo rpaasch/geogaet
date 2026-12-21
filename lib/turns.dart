@@ -30,10 +30,13 @@ class TurnRef {
 }
 
 class TurnPlayer {
-  TurnPlayer(this.id, this.name, this.total, this.done);
+  TurnPlayer(this.id, this.name, this.total, this.done, {this.left = false});
   final String id;
   final String name;
   final int total;
+
+  /// Har givet op.
+  final bool left;
 
   /// Har gættet i den runde, der er i gang.
   final bool done;
@@ -158,6 +161,7 @@ class TurnState {
               p['name'] as String,
               p['total'] as int,
               p['done'] as bool,
+              left: p['left'] == true,
             ),
           )
           .toList(),
@@ -276,6 +280,21 @@ class TurnApi {
         .get(_u('/api/turns/${ref.code}?token=${ref.token}'))
         .timeout(const Duration(seconds: 20));
     return TurnState.fromJson(_decode(r));
+  }
+
+  /// Giv op (eller slet spillet, hvis man er alene).
+  static Future<void> leave(TurnRef ref) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/leave'),
+          body: jsonEncode({'token': ref.token}),
+        )
+        .timeout(const Duration(seconds: 20));
+    final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    // Findes spillet ikke længere, er det også fint.
+    if (j['error'] != null && j['error'] != 'Spillet findes ikke længere.') {
+      throw TurnException(j['error'] as String);
+    }
   }
 
   static Future<TurnState> guess(

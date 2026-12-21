@@ -173,6 +173,19 @@ const _en = <String, String>{
   "Slettes i morgen, hvis ingen spiller": "Deleted tomorrow if nobody plays",
   "Slettes om {n} dage, hvis ingen spiller":
       "Deleted in {n} days if nobody plays",
+  "Slet spillet?": "Delete the game?",
+  "Giv op?": "Give up?",
+  "Spillet slettes, og koden holder op med at virke.":
+      "The game is deleted and the code stops working.",
+  "Du forlader spillet, og de andre spiller videre uden dig.":
+      "You leave the game, and the others carry on without you.",
+  "Spil videre": "Keep playing",
+  "Slet": "Delete",
+  "Giv op": "Give up",
+  "Gav op": "Gave up",
+  "Slet spillet": "Delete game",
+  "Spillet er slut og forsvinder fra din liste.":
+      "The game is over and disappears from your list.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

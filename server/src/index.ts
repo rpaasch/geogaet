@@ -626,7 +626,7 @@ export default {
         return json(await stub.profile(secret));
       }
     }
-    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess)?$/);
+    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave)?$/);
     if (turnMatch) {
       const stub = env.TURN.get(env.TURN.idFromName(turnMatch[1].toUpperCase()));
       if (request.method === "GET") {
@@ -644,6 +644,13 @@ export default {
           await env.USER.get(env.USER.idFromName(uid)).addGame({ code: mine.code, playerId: mine.playerId, token: mine.token });
         }
         return json(mine);
+      }
+      if (turnMatch[2] === "/leave" && request.method === "POST") {
+        const res = await stub.leave(String(body.token ?? ""));
+        if ("error" in res) return json(res);
+        // Spillet fjernes fra ens profil, så det ikke kommer tilbage ved gendannelse.
+        for (const uid of res.uids) await env.USER.get(env.USER.idFromName(uid)).removeGame(turnMatch[1].toUpperCase());
+        return json({ ok: true, deleted: res.deleted });
       }
       if (turnMatch[2] === "/guess" && request.method === "POST") {
         return json(
@@ -1214,6 +1221,8 @@ interface TurnPlayer {
   token: string;
   /// Spillerens profil (vennekode), hvis appen sendte den.
   uid?: string;
+  /// Har givet op – de andre spiller videre uden.
+  left?: boolean;
 }
 
 interface TurnGame {
@@ -1265,11 +1274,31 @@ export class Turn extends DurableObject<Env> {
 
   /// Første runde, hvor nogen mangler at gætte. Kræver mindst to spillere for at komme videre.
   private current(g: TurnGame): number {
+    const active = g.players.filter((p) => !p.left);
+    // Har nogen givet op, så der kun er én tilbage, er spillet slut.
+    if (active.length < 2 && active.length < g.players.length) return g.locations.length;
     for (let r = 0; r < g.locations.length; r++) {
-      if (g.players.length < 2) return r;
-      if (g.players.some((p) => !g.guesses[r]?.[p.id])) return r;
+      if (active.length < 2) return r;
+      if (active.some((p) => !g.guesses[r]?.[p.id])) return r;
     }
     return g.locations.length;
+  }
+
+  /// Giv op: man forlader spillet, og de andre spiller videre. Er man alene,
+  /// slettes spillet helt.
+  async leave(token: string) {
+    const g = await this.load();
+    if (!g) return { deleted: true, uids: [] as string[] };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    if (g.players.length === 1) {
+      await this.ctx.storage.deleteAll();
+      this.game = null;
+      return { deleted: true, uids: me.uid ? [me.uid] : [] };
+    }
+    me.left = true;
+    await this.save();
+    return { deleted: false, uids: me.uid ? [me.uid] : [] };
   }
 
   async exists(): Promise<boolean> {
@@ -1373,7 +1402,8 @@ export class Turn extends DurableObject<Env> {
         id: p.id,
         name: p.name,
         total: g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0),
-        done: current >= total || !!g.guesses[current]?.[p.id],
+        done: current >= total || !!p.left || !!g.guesses[current]?.[p.id],
+        left: !!p.left,
       })),
       // Runder, man selv har gættet: facit og alles gæt indtil videre.
       history: g.locations
@@ -1518,6 +1548,13 @@ export class User extends DurableObject<Env> {
     d.games = [ref, ...d.games.filter((g) => g.code !== ref.code)].slice(0, 50);
     await this.save();
     return { ok: true };
+  }
+
+  async removeGame(code: string) {
+    const d = await this.load();
+    if (!d) return;
+    d.games = d.games.filter((g) => g.code !== code);
+    await this.save();
   }
 
   async addGame(ref: { code: string; playerId: string; token: string }) {

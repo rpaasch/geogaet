@@ -108,17 +108,53 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _remove() async {
+    final s = _state;
+    // Et færdigt spil fjernes bare fra listen.
+    if (s != null && s.finished) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Fjern spillet?')),
+          content: Text(tr('Spillet er slut og forsvinder fra din liste.')),
+          actions: confirmActions(
+            ctx,
+            keep: tr('Behold'),
+            destroy: tr('Fjern'),
+          ),
+        ),
+      );
+      if (ok != true) return;
+      await TurnStore.remove(widget.ref.code);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final alone = s == null || s.players.length < 2;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Fjern spillet?')),
+        title: Text(alone ? tr('Slet spillet?') : tr('Giv op?')),
         content: Text(
-          tr('Spillet forsvinder fra din liste. De andre kan stadig se det.'),
+          alone
+              ? tr('Spillet slettes, og koden holder op med at virke.')
+              : tr('Du forlader spillet, og de andre spiller videre uden dig.'),
         ),
-        actions: confirmActions(ctx, keep: tr('Behold'), destroy: tr('Fjern')),
+        actions: confirmActions(
+          ctx,
+          keep: tr('Spil videre'),
+          destroy: alone ? tr('Slet') : tr('Giv op'),
+        ),
       ),
     );
     if (ok != true) return;
+    try {
+      await TurnApi.leave(widget.ref);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
     await TurnStore.remove(widget.ref.code);
     if (mounted) Navigator.of(context).pop();
   }
@@ -130,11 +166,20 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(s?.regionName ?? tr('Spil på skift')),
         actions: [
-          IconButton(
-            tooltip: tr('Fjern fra listen'),
-            onPressed: _remove,
-            icon: const Icon(Icons.delete_outline),
-          ),
+          if (s == null || s.finished || s.players.length < 2)
+            IconButton(
+              tooltip: s != null && s.finished
+                  ? tr('Fjern fra listen')
+                  : tr('Slet spillet'),
+              onPressed: _remove,
+              icon: const Icon(Icons.delete_outline),
+            )
+          else
+            TextButton.icon(
+              onPressed: _remove,
+              icon: const Icon(Icons.flag_outlined),
+              label: Text(tr('Giv op')),
+            ),
         ],
       ),
       body: SafeArea(
@@ -373,7 +418,9 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
           rank: i + 1,
           // _StandingRow tilføjer selv "(dig)".
           name: sorted[i].name,
-          detail: s.finished
+          detail: sorted[i].left
+              ? tr('Gav op')
+              : s.finished
               ? ''
               : sorted[i].done
               ? tr('Har gættet runde {n}', {'n': s.current + 1})
