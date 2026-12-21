@@ -163,6 +163,15 @@ def main():
     state = call("GET", f"/v1/builds/{bid}/betaAppReviewSubmission") or {}
     print("Gennemgang:", (state.get("data") or {}).get("attributes", {}).get("betaReviewState"))
 
+    # Status for de seneste builds' gennemgang (til fejlfinding).
+    recent = call("GET", "/v1/builds", params={"filter[app]": app_id, "sort": "-uploadedDate", "limit": 5,
+                                                "include": "betaAppReviewSubmission"}) or {}
+    subs = {i["id"]: i["attributes"].get("betaReviewState") for i in recent.get("included", [])}
+    for b in recent.get("data", []):
+        rel = (b.get("relationships", {}).get("betaAppReviewSubmission", {}) or {}).get("data") or {}
+        print("  build", b["attributes"]["version"], b["attributes"].get("processingState"),
+              "gennemgang:", subs.get(rel.get("id"), "-"))
+
     group = must(call("GET", f"/v1/betaGroups/{gid}"), "hent gruppe")["data"]
     link = group["attributes"].get("publicLink") or ""
     print("Offentligt link:", link)
