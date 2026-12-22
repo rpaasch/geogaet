@@ -190,6 +190,58 @@ class _Row extends StatelessWidget {
       3 => const Color(0xFFB0703C),
       _ => Kort.land,
     };
+    final medalBadge = CircleAvatar(
+      radius: 15,
+      backgroundColor: medal,
+      child: Text(
+        '$place',
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          color: place <= 3 ? Colors.white : Kort.ink,
+        ),
+      ),
+    );
+    final name = Text(
+      row.isMe ? tr('{name} (dig)', {'name': row.name}) : row.name,
+      style: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        color: Kort.ink,
+      ),
+    );
+    final details = Text(
+      tr('{games} spil – {wins} sejre – {points} point i alt', {
+        'games': s.games,
+        'wins': s.wins,
+        'points': formatPoints(s.points),
+      }),
+      style: TextStyle(color: Kort.inkSoft, fontSize: 13),
+    );
+    final score = Text(
+      formatPoints(s.average),
+      style: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        color: Kort.ink,
+      ),
+    );
+    final button = challenge == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              onPressed: challenge,
+              icon: const Icon(Icons.sports_kabaddi_rounded, size: 18),
+              label: Text(tr('Udfordr {name}', {'name': row.name})),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 40),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+            ),
+          );
+    // Stor tekst: navn og point på første linje, tallene under i fuld bredde,
+    // så de ikke presses ned i en smal søjle.
+    final big = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
     return Container(
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
@@ -197,67 +249,38 @@ class _Row extends StatelessWidget {
         color: row.isMe ? Kort.land.withValues(alpha: 0.6) : null,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 15,
-            backgroundColor: medal,
-            child: Text(
-              '$place',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: place <= 3 ? Colors.white : Kort.ink,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
+      child: big
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  row.isMe ? tr('{name} (dig)', {'name': row.name}) : row.name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Kort.ink,
+                Row(
+                  children: [
+                    medalBadge,
+                    const SizedBox(width: 10),
+                    Expanded(child: name),
+                    const SizedBox(width: 8),
+                    score,
+                  ],
+                ),
+                const SizedBox(height: 2),
+                details,
+                ?button,
+              ],
+            )
+          : Row(
+              children: [
+                medalBadge,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [name, details, ?button],
                   ),
                 ),
-                Text(
-                  tr('{games} spil – {wins} sejre – {points} point i alt', {
-                    'games': s.games,
-                    'wins': s.wins,
-                    'points': formatPoints(s.points),
-                  }),
-                  style: TextStyle(color: Kort.inkSoft, fontSize: 13),
-                ),
-                if (challenge != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: OutlinedButton.icon(
-                      onPressed: challenge,
-                      icon: const Icon(Icons.sports_kabaddi_rounded, size: 18),
-                      label: Text(tr('Udfordr {name}', {'name': row.name})),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                score,
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            formatPoints(s.average),
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: Kort.ink,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

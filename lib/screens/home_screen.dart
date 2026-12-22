@@ -947,6 +947,32 @@ class _WideHome extends StatelessWidget {
   }
 }
 
+/// Kan teksterne stå i [width] med telefonens tekststørrelse – uden at et ord
+/// deles ([whole]: uden at teksten brydes overhovedet)?
+bool wordsFit(
+  BuildContext context,
+  Iterable<String> texts,
+  TextStyle style,
+  double width, {
+  bool whole = false,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  for (final t in texts) {
+    for (final part in whole ? [t] : t.split(' ')) {
+      final p = TextPainter(
+        text: TextSpan(text: part, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final w = p.width;
+      p.dispose();
+      if (w > width) return false;
+    }
+  }
+  return true;
+}
+
 /// Diskret linje om en ny version: tekst, "Hent" og et kryds.
 class _UpdateNote extends StatelessWidget {
   const _UpdateNote({
@@ -1096,6 +1122,12 @@ class _RegionCard extends StatelessWidget {
   final String title;
   final String? subtitle;
 
+  static const titleStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 19,
+    fontWeight: FontWeight.w700,
+  );
+
   /// Til skærmlæsere: hvad et tryk gør, når det ikke er oplagt.
   final String? hint;
   final bool selected;
@@ -1139,13 +1171,9 @@ class _RegionCard extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            color: fg,
-                          ),
+                          style: titleStyle.copyWith(color: fg),
                         ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),

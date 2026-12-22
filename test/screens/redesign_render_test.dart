@@ -191,6 +191,24 @@ void main() {
       await shot(tester, '01_forside');
     });
 
+    for (final scale in const [1.35, 1.8]) {
+      run('stor tekst $scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await setup(tester);
+        await shot(tester, '19_stor_tekst_${scale}_forside');
+        await go(tester, 'Venner');
+        await shot(tester, '19_stor_tekst_${scale}_venner');
+        await tester.pageBack();
+        await settle(tester);
+        await go(tester, 'Nyt spil');
+        await shot(tester, '19_stor_tekst_${scale}_nytspil');
+        await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+        await settle(tester);
+        await shot(tester, '19_stor_tekst_${scale}_hvor');
+      });
+    }
+
     run('ny version', (tester) async {
       newVersion = '9.0.0';
       addTearDown(() => newVersion = null);

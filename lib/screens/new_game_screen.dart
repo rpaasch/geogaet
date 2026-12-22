@@ -158,7 +158,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
               : tr('{n} s pr. runde', {'n': s.seconds}),
       ],
     ];
-    return parts.join(' · ');
+    return parts.join('\u00a0· ');
   }
 
   String get _startLabel => switch (_mode) {
@@ -307,31 +307,55 @@ class _NewGameScreenState extends State<NewGameScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, m) in NewGameMode.values.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _WhoCard(
-                      icon: switch (m) {
-                        NewGameMode.solo => Icons.person_rounded,
-                        NewGameMode.friends => Icons.groups_rounded,
-                        NewGameMode.random => Icons.public_rounded,
-                      },
-                      label: switch (m) {
-                        NewGameMode.solo => tr('Alene'),
-                        NewGameMode.friends => tr('Med venner'),
-                        NewGameMode.random => tr('Andre spillere'),
-                      },
-                      selected: _mode == m,
-                      onTap: () => _setMode(m),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          LayoutBuilder(
+            builder: (context, box) {
+              String label(NewGameMode m) => switch (m) {
+                NewGameMode.solo => tr('Alene'),
+                NewGameMode.friends => tr('Med venner'),
+                NewGameMode.random => tr('Andre spillere'),
+              };
+              Widget card(NewGameMode m, {required bool row}) => _WhoCard(
+                icon: switch (m) {
+                  NewGameMode.solo => Icons.person_rounded,
+                  NewGameMode.friends => Icons.groups_rounded,
+                  NewGameMode.random => Icons.public_rounded,
+                },
+                label: label(m),
+                row: row,
+                selected: _mode == m,
+                onTap: () => _setMode(m),
+              );
+              // Tre kort ved siden af hinanden, så længe hvert ord kan stå
+              // helt. Med stor tekst bliver de til en liste under hinanden.
+              final side = wordsFit(
+                context,
+                NewGameMode.values.map(label),
+                _WhoCard.textStyle,
+                (box.maxWidth - 16) / 3 - 16,
+              );
+              if (!side) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, m) in NewGameMode.values.indexed) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      card(m, row: true),
+                    ],
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, m) in NewGameMode.values.indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(child: card(m, row: false)),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 8),
           Semantics(
@@ -638,7 +662,18 @@ class RegionChooser extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, c) {
-            final w = (c.maxWidth - 8) / 2;
+            // To kolonner, så længe navnene kan stå helt – ellers én.
+            final half = (c.maxWidth - 8) / 2;
+            final w =
+                wordsFit(
+                  context,
+                  regions.map((r) => r.label),
+                  _RegionCard.titleStyle,
+                  half - 34,
+                  whole: true,
+                )
+                ? half
+                : c.maxWidth;
             return Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -731,11 +766,21 @@ class _WhoCard extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.row = false,
   });
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Ikon og tekst på én linje (stor tekst), i stedet for ikon over tekst.
+  final bool row;
+
+  static const textStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -759,25 +804,51 @@ class _WhoCard extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: selected ? Kort.pin : Kort.ink, size: 28),
-                  const SizedBox(height: 6),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: fg,
+            child: row
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 16,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          icon,
+                          color: selected ? Kort.pin : Kort.ink,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: textStyle.copyWith(color: fg),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 14,
+                      horizontal: 6,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          color: selected ? Kort.pin : Kort.ink,
+                          size: 28,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: textStyle.copyWith(color: fg),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
