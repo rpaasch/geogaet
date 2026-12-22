@@ -45,17 +45,11 @@ void main() {
     await step(tester, '01-forside', seconds: 6);
 
     // Spil "Verden" – der var et nedbrud, da gættet blev sendt.
+    await tester.tap(find.text('Nyt spil'));
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.tap(find.text('Verden'));
     await tester.pump(const Duration(milliseconds: 300));
-    final solo = find.text('Spil alene');
-    // På brede skærme (fx en udfoldet foldbar) står alt på én skærm uden at scrolle.
-    final scroll = find.byType(Scrollable);
-    if (scroll.evaluate().isNotEmpty && solo.hitTestable().evaluate().isEmpty) {
-      await tester.scrollUntilVisible(solo, 200, scrollable: scroll.first);
-      // Træk lidt ekstra, så knappen ikke ligger helt ude ved kanten.
-      await tester.drag(scroll.first, const Offset(0, -250));
-      await tester.pump(const Duration(milliseconds: 600));
-    }
+    final solo = find.text('Start');
     await tester.tap(solo);
     await step(tester, '02-indlaeser', seconds: 2);
 

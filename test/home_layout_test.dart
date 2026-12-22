@@ -21,28 +21,20 @@ void main() {
           await tester.pumpWidget(const PlonkadonkApp());
           await tester.pumpAndSettle();
           expect(find.text('Plonkadonk'), findsOneWidget);
-          expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
-          final solo = danish ? 'Spil alene' : 'Play solo';
-          // Brede skærme viser alt uden at scrolle.
-          if (find.text(solo).hitTestable().evaluate().isEmpty) {
-            await tester.scrollUntilVisible(
-              find.text(solo),
-              200,
-              scrollable: find.byType(Scrollable).first,
-            );
-          }
-          expect(find.text(solo), findsOneWidget);
-          final random = find.text(
-            danish ? 'Find tilfældige modspillere' : 'Find random opponents',
+          final newGame = find.text(danish ? 'Nyt spil' : 'New game');
+          expect(newGame, findsOneWidget);
+          expect(
+            find.text(danish ? 'Har en kode' : 'Have a code'),
+            findsOneWidget,
           );
-          if (random.hitTestable().evaluate().isEmpty) {
-            await tester.scrollUntilVisible(
-              random,
-              200,
-              scrollable: find.byType(Scrollable).first,
-            );
-          }
-          expect(find.text(danish ? 'Fri' : 'None'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          // "Nyt spil" samler alle valg: hvem, hvor og hvor længe.
+          await tester.tap(newGame);
+          await tester.pumpAndSettle();
+          expect(find.text(danish ? 'Alene' : 'Solo'), findsOneWidget);
+          expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
+          expect(find.text('Start'), findsOneWidget);
+          expect(find.text(danish ? 'Fri tid' : 'No limit'), findsWidgets);
           expect(tester.takeException(), isNull);
         },
       );

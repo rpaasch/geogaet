@@ -1,2 +1,2 @@
 /// Appens version – skal følge `version:` i pubspec.yaml (tjekkes af en test).
-const appVersion = '0.20.0';
+const appVersion = '0.21.0';

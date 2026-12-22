@@ -1,17 +1,21 @@
 import '../l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../dialogs.dart';
 import '../friends.dart';
+import '../game_settings.dart';
+import 'home_screen.dart';
 import '../mascot.dart';
 import '../theme.dart';
 
-/// Ens venner: egen vennekode, tilføj med en vens kode, fjern venner.
+/// Vennelisten – her starter man spil på skift. Tryk på en ven for at spille
+/// mod dem, eller invitér en ny ven med et link.
+/// Returnerer (vennernes id'er, indstillinger), når et spil skal startes.
 class FriendsScreen extends StatefulWidget {
-  const FriendsScreen({super.key, required this.name});
+  const FriendsScreen({super.key, required this.name, required this.settings});
   final String name;
+  final GameSettings settings;
 
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
@@ -20,7 +24,6 @@ class FriendsScreen extends StatefulWidget {
 class _FriendsScreenState extends State<FriendsScreen> {
   Profile? _p;
   String? _error;
-  bool _busy = false;
 
   @override
   void initState() {
@@ -37,126 +40,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
-  Future<void> _showRecovery() async {
-    String code;
-    try {
-      code = await FriendsApi.recoveryCode(widget.name);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
-      return;
-    }
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Din gendannelseskode')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Gem koden et sikkert sted, fx i Noter eller som et skærmbillede. Med den kan du få dine venner og spil tilbage på en ny telefon.',
-              ),
-            ),
-            const SizedBox(height: 14),
-            SelectableText(
-              code,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1,
-                color: Kort.ink,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              tr('Del den ikke med andre – den virker som en adgangskode.'),
-              style: TextStyle(color: Kort.inkSoft, fontSize: 14),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: code));
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(tr('Gendannelseskoden er kopieret'))),
-              );
-            },
-            child: Text(tr('Kopiér')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Færdig')),
-          ),
-        ],
-      ),
+  /// Start et spil på skift – med en ven, eller uden (så får man et link at sende).
+  Future<void> _play({Friend? friend}) async {
+    final settings = await pickTurnSettings(
+      context,
+      widget.settings,
+      title: friend == null
+          ? tr('Invitér en ny ven')
+          : tr('Spil mod {name}', {'name': friend.name}),
+      button: friend == null ? tr('Start og invitér') : tr('Start spillet'),
     );
-  }
-
-  Future<void> _restore() async {
-    final c = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Gendan profil')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Skriv eller indsæt din gendannelseskode. Profilen på denne telefon bliver erstattet.',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: c,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              autocorrect: false,
-              decoration: InputDecoration(hintText: tr('Gendannelseskode')),
-              onSubmitted: (v) => Navigator.pop(ctx, v),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Annullér')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, c.text),
-            child: Text(tr('Gendan')),
-          ),
-        ],
-      ),
-    );
-    c.dispose();
-    if (code == null || code.trim().isEmpty || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final p = await FriendsApi.restore(code);
-      if (!mounted) return;
-      setState(() => _p = p);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('Velkommen tilbage, {name}!', {'name': p.name})),
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    if (settings == null || !mounted) return;
+    Navigator.pop(context, (
+      friend == null ? <String>[] : [friend.id],
+      settings,
+    ));
   }
 
   Future<void> _remove(Friend f) async {
@@ -216,78 +114,108 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
+                  FilledButton.icon(
+                    onPressed: () => _play(),
+                    icon: const Icon(Icons.ios_share_rounded),
+                    label: Text(tr('Invitér en ny ven')),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
                     tr(
-                      'Når du spiller med andre via en kode, bliver I automatisk venner. Næste gang kan du starte et spil på skift med dem direkte.',
+                      'Når I har spillet sammen, står I på hinandens venneliste. Tryk på en ven for at starte et spil på skift.',
                     ),
                     style: TextStyle(color: Kort.inkSoft),
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    p.friends.isEmpty
-                        ? tr('Ingen venner endnu')
-                        : tr('Dine venner'),
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Kort.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  for (final f in p.friends)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        backgroundColor: Kort.land,
-                        foregroundColor: Kort.ink,
-                        child: Text(f.name.characters.first.toUpperCase()),
+                  if (p.friends.isNotEmpty)
+                    Text(
+                      tr('Dine venner'),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: Kort.ink,
                       ),
-                      title: Text(
-                        f.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Kort.ink,
+                    ),
+                  const SizedBox(height: 8),
+                  for (final f in p.friends)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: const BorderSide(color: Kort.ink, width: 1.5),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _play(friend: f),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: Kort.land,
+                                  foregroundColor: Kort.ink,
+                                  child: Text(
+                                    f.name.characters.first.toUpperCase(),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        f.name,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: Kort.ink,
+                                        ),
+                                      ),
+                                      Text(
+                                        tr('Tryk for at spille'),
+                                        style: TextStyle(
+                                          color: Kort.inkSoft,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: tr('Fjern {name}', {'name': f.name}),
+                                  icon: const Icon(
+                                    Icons.person_remove_outlined,
+                                    color: Kort.inkSoft,
+                                  ),
+                                  onPressed: () => _remove(f),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      trailing: IconButton(
-                        tooltip: tr('Fjern {name}', {'name': f.name}),
-                        icon: const Icon(Icons.person_remove_outlined),
-                        onPressed: () => _remove(f),
+                    ),
+                  if (p.friends.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 20),
+                      child: Column(
+                        children: [
+                          const Mascot(size: 110),
+                          const SizedBox(height: 10),
+                          Text(
+                            tr('Ingen venner endnu – send en invitation!'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Kort.inkSoft),
+                          ),
+                        ],
                       ),
                     ),
-                  const SizedBox(height: 28),
-                  Text(
-                    tr('Ny telefon?'),
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Kort.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    tr(
-                      'Gem din gendannelseskode, så kan du få dine venner og spil på skift med over på en ny telefon.',
-                    ),
-                    style: TextStyle(color: Kort.inkSoft),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _showRecovery,
-                        icon: const Icon(Icons.key_rounded),
-                        label: Text(tr('Vis gendannelseskode')),
-                      ),
-                      TextButton.icon(
-                        onPressed: _busy ? null : _restore,
-                        icon: const Icon(Icons.restore_rounded),
-                        label: Text(tr('Gendan profil')),
-                      ),
-                    ],
-                  ),
                 ],
               ),
       ),
