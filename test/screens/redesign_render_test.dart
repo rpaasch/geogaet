@@ -98,8 +98,8 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'name': 'Rasmus',
         'asked_name': true,
-        'user_id': 'u1',
-        'user_secret': 's',
+        'user_id': '2MQ4HFV',
+        'user_secret': '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
         ...?extra,
       });
       tester.view.physicalSize = size * 2.5;
@@ -233,6 +233,8 @@ void main() {
       await setup(tester);
       await go(tester, 'Hej, Rasmus');
       await shot(tester, '14_profil');
+      await go(tester, 'Vis kode til ny telefon');
+      await shot(tester, '15_flyt_qr');
     });
   }
 }

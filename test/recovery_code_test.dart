@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/screens/profile_screen.dart';
 import 'package:geogaet/friends.dart';
 
 void main() {
@@ -12,5 +13,18 @@ void main() {
     final sloppy = code.toLowerCase().replaceAll('-', ' ').replaceAll('0', 'o');
     expect(FriendsApi.parseCode(sloppy), (id, secret));
     expect(FriendsApi.parseCode('K7Q2M9X-ABCD'), isNull);
+  });
+
+  test('QR-linket giver den samme profil tilbage', () {
+    final code = FriendsApi.formatCode('2MQ4HFV', 'a' * 32);
+    final link = ProfileScreen.recoveryLink(code);
+    expect(link, startsWith('plonkadonk://gendan/'));
+    final back = ProfileScreen.codeFromScan(link);
+    expect(back, isNotNull);
+    expect(FriendsApi.parseCode(back!), FriendsApi.parseCode(code));
+    // Koden skrevet med bindestreger virker også.
+    expect(ProfileScreen.codeFromScan(code), code);
+    // Andre QR-koder afvises.
+    expect(ProfileScreen.codeFromScan('https://example.com'), isNull);
   });
 }

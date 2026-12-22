@@ -365,6 +365,17 @@ const _en = <String, String>{
   "Bliv ved med at vente": "Keep waiting",
   "Venter der allerede nogen, spiller I i det område, de valgte.":
       "If someone is already waiting, you play in the area they chose.",
+  "Flyt til ny telefon": "Move to a new phone",
+  "Åbn Plonkadonk på den nye telefon, og vælg Din profil → Hent profil fra anden telefon. Scan så denne kode.": "Open Plonkadonk on the new phone and choose Your profile → Bring profile from another phone. Then scan this code.",
+  "QR-kode til at flytte din profil": "QR code for moving your profile",
+  "Eller skriv koden:": "Or type the code:",
+  "Gem den gerne som skærmbillede – men vis den ikke til andre. Den virker som en adgangskode.": "Feel free to save it as a screenshot – but do not show it to others. It works like a password.",
+  "Scan QR-kode": "Scan QR code",
+  "Scan QR-koden på den anden telefon – eller skriv koden. Profilen på denne telefon bliver erstattet.": "Scan the QR code on the other phone – or type the code. The profile on this phone will be replaced.",
+  "Plonk kan ikke bruge kameraet. Giv Plonkadonk adgang til kameraet i telefonens indstillinger – eller skriv koden i stedet.": "Plonk can't use the camera. Give Plonkadonk camera access in the phone's settings – or type the code instead.",
+  "Det er ikke en Plonkadonk-kode. Find QR-koden under Din profil på den anden telefon.": "That's not a Plonkadonk code. Find the QR code under Your profile on the other phone.",
+  "Hold kameraet over QR-koden på den anden telefon.":
+      "Hold the camera over the QR code on the other phone.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

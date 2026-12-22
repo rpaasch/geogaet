@@ -56,6 +56,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loadTurns();
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
+      // QR-koden fra "Flyt til ny telefon", scannet med telefonens kamera.
+      if (uri.scheme == 'plonkadonk' && uri.host == 'gendan') {
+        final restore = ProfileScreen.codeFromScan(uri.toString());
+        if (restore == null) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ProfileScreen(restoreCode: restore),
+            ),
+          );
+          await _reloadName();
+          _loadTurns();
+        });
+        return;
+      }
       final code = Invite.codeFromUri(uri);
       if (code == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
