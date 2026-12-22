@@ -827,7 +827,13 @@ export default {
 interface Waiting {
   ws: WebSocket;
   name: string;
+  region: string; // det område, spilleren selv valgte
 }
+
+/// Alle, der leder efter tilfældige modspillere, står i én fælles kø – med så
+/// få spillere giver én kø pr. område for lange ventetider. Spillet foregår i
+/// det område, den første i køen valgte.
+const QUEUE = "alle";
 
 export class Lobby extends DurableObject<Env> {
   private queues = new Map<string, Waiting[]>();
@@ -842,16 +848,16 @@ export class Lobby extends DurableObject<Env> {
     const [client, server] = Object.values(pair);
     server.accept();
 
-    const entry: Waiting = { ws: server, name };
-    const queue = this.queues.get(region) ?? [];
+    const entry: Waiting = { ws: server, name, region };
+    const queue = this.queues.get(QUEUE) ?? [];
     queue.push(entry);
-    this.queues.set(region, queue);
+    this.queues.set(QUEUE, queue);
 
-    server.addEventListener("close", () => this.remove(region, entry));
-    server.addEventListener("error", () => this.remove(region, entry));
+    server.addEventListener("close", () => this.remove(QUEUE, entry));
+    server.addEventListener("error", () => this.remove(QUEUE, entry));
 
-    this.broadcastQueue(region);
-    this.maybeMatch(region);
+    this.broadcastQueue(QUEUE);
+    this.maybeMatch(QUEUE);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -869,9 +875,11 @@ export class Lobby extends DurableObject<Env> {
 
   private broadcastQueue(region: string) {
     const queue = this.queues.get(region) ?? [];
+    // Området er det, den første i køen valgte – det er dér, man kommer til at spille.
+    const first = queue[0]?.region ?? "dk";
     for (const w of queue) {
       try {
-        w.ws.send(JSON.stringify({ type: "queue", waiting: queue.length, region: REGIONS[region].name }));
+        w.ws.send(JSON.stringify({ type: "queue", waiting: queue.length, region: REGIONS[first].name }));
       } catch {}
     }
   }
@@ -902,9 +910,10 @@ export class Lobby extends DurableObject<Env> {
       queue.unshift(...group);
       return;
     }
+    const chosen = group[0].region;
     const code = await createRoom(this.env, {
-      region,
-      regionName: REGIONS[region].name,
+      region: chosen,
+      regionName: REGIONS[chosen].name,
       quick: true,
       expected: group.length,
       rounds: DEFAULT_ROUNDS,
