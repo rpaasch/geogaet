@@ -88,6 +88,7 @@ void main() {
   for (final (label, size, right) in const [
     ('duo_inder', Size(918, 646), 275.0),
     ('telefon', Size(390, 844), 0.0),
+    ('liggende', Size(844, 390), 0.0),
   ]) {
     Future<void> setup(
       WidgetTester tester, {
@@ -103,7 +104,9 @@ void main() {
       });
       tester.view.physicalSize = size * 2.5;
       tester.view.devicePixelRatio = 2.5;
-      final pad = FakeViewPadding(top: 60, right: right, bottom: 60);
+      final pad = label == 'liggende'
+          ? const FakeViewPadding(left: 120, right: 120, bottom: 50)
+          : FakeViewPadding(top: 60, right: right, bottom: 60);
       tester.view.padding = pad;
       tester.view.viewPadding = pad;
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

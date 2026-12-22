@@ -155,19 +155,21 @@ class GameClient extends ChangeNotifier {
   }
 
   /// Opret et rum med kode, som vennerne kan deltage i.
-  Future<void> createAndJoin() async {
+  Future<void> createAndJoin({int attempt = 0}) async {
     try {
-      final res = await http.post(
-        Uri.parse('${Config.serverUrl}/api/rooms'),
-        headers: {'content-type': 'application/json'},
-        body: jsonEncode({
-          'region': regionId,
-          if (regionId == 'custom') 'areas': areaIds,
-          if (regionId == 'point') 'place': place,
-          'rounds': rounds,
-          'seconds': seconds,
-        }),
-      );
+      final res = await http
+          .post(
+            Uri.parse('${Config.serverUrl}/api/rooms'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({
+              'region': regionId,
+              if (regionId == 'custom') 'areas': areaIds,
+              if (regionId == 'point') 'place': place,
+              'rounds': rounds,
+              'seconds': seconds,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 400) {
         final err =
             (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error'] as String?;
@@ -179,6 +181,14 @@ class GameClient extends ChangeNotifier {
           (jsonDecode(res.body) as Map<String, dynamic>)['code'] as String;
       joinRoom(code);
     } catch (e) {
+      // Det første kald efter, at telefonen har været i dvale, fejler af og
+      // til (forbindelsen er ikke vågnet). Prøv et par gange, før vi giver op.
+      if (attempt < 2) {
+        await Future<void>.delayed(
+          Duration(milliseconds: 1200 * (attempt + 1)),
+        );
+        return createAndJoin(attempt: attempt + 1);
+      }
       _fail(tr('Kunne ikke kontakte serveren. Tjek din forbindelse.'));
     }
   }

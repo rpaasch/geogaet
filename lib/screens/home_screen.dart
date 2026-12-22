@@ -510,6 +510,78 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 );
+                // Liggende telefon: lav skærm. Logoet til venstre, knapperne
+                // øverst til højre (altid synlige) og spillene under dem.
+                if (box.maxWidth >= 600 && box.maxHeight < 520) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _NameChip(
+                                name: name,
+                                onTap: name.isEmpty ? _editName : _openProfile,
+                              ),
+                              const Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: _Wordmark(fontSize: 56, mascot: 96),
+                                ),
+                              ),
+                              _Credit(onSecret: _surprise),
+                              const SizedBox(height: 4),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          flex: 5,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: PillInset.of(context),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    onPressed: _openFriends,
+                                    icon: const Icon(Icons.people_alt_rounded),
+                                    label: Text(tr('Venner')),
+                                    style: TextButton.styleFrom(
+                                      minimumSize: const Size(0, 44),
+                                    ),
+                                  ),
+                                ),
+                                newGame,
+                                const SizedBox(height: 8),
+                                haveCode,
+                                const SizedBox(height: 12),
+                                Expanded(
+                                  child: ScrollHint(
+                                    builder: (sc) => ListView(
+                                      controller: sc,
+                                      padding: const EdgeInsets.only(
+                                        bottom: 48,
+                                      ),
+                                      children: games(20),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
                 // Bred skærm (fx iPhone Duo udfoldet): Plonk og navnet til
                 // venstre, spil og knapper på "kortbordet" til højre.
                 if (box.maxWidth >= 720 && box.maxHeight >= 520) {
