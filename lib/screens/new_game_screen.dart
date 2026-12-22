@@ -361,13 +361,15 @@ class _NewGameScreenState extends State<NewGameScreen> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _movedToDk
-                      ? tr(
-                          'Mod andre spillere kan man kun bruge de faste områder, så Danmark er valgt.',
-                        )
-                      : tr(
-                          'Mod andre spillere kan man kun bruge de faste områder.',
-                        ),
+                  [
+                    if (_movedToDk)
+                      tr(
+                        'Mod andre spillere kan man kun bruge de faste områder, så Danmark er valgt.',
+                      ),
+                    tr(
+                      'Venter der allerede nogen, spiller I i det område, de valgte.',
+                    ),
+                  ].join(' '),
                   style: TextStyle(color: Kort.inkSoft, fontSize: 15),
                 ),
               ),

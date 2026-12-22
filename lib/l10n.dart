@@ -363,6 +363,8 @@ const _en = <String, String>{
   "Plonk har kigget sig om i {name}, men ingen andre leder efter et spil. Du kan spille alene, eller blive og vente lidt endnu.": "Plonk looked around {name}, but nobody else is looking for a game. You can play solo, or stay and wait a bit longer.",
   "Spil alene i stedet": "Play solo instead",
   "Bliv ved med at vente": "Keep waiting",
+  "Venter der allerede nogen, spiller I i det område, de valgte.":
+      "If someone is already waiting, you play in the area they chose.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',
