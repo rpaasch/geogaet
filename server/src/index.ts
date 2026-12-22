@@ -610,6 +610,19 @@ export default {
       if (room) return json({ code, kind: "room", ...room });
       return json({ error: "Ukendt spilkode." });
     }
+    if (url.pathname === "/api/places/check") {
+      // Er der Street View nok inden for cirklen? (Højst 3 fund, højst 15 opslag.)
+      const lat = Number(url.searchParams.get("lat"));
+      const lng = Number(url.searchParams.get("lng"));
+      const km = Number(url.searchParams.get("km"));
+      if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 85 || !CIRCLE_KM.includes(km)) {
+        return json({ error: "Vælg et sted." }, 400);
+      }
+      const circle = { lat, lng, km };
+      const region: Region = { name: "", boxes: [], radius: 0, scaleKm: Math.max(0.5, km / 2.1), circle };
+      const found = await findLocations(region, env.MAPS_API_KEY, 3, 15);
+      return json({ found: found.length });
+    }
     if (url.pathname === "/api/places") {
       // Stedsøgning til "hvor som helst".
       const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);

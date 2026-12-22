@@ -84,4 +84,27 @@ class PlaceSearch {
         .map(Place.fromJson)
         .toList();
   }
+
+  /// Hvor mange Street View-steder serveren kunne finde i området (højst 3).
+  /// null, hvis tjekket ikke kunne gennemføres – så lader vi det gå.
+  static Future<int?> coverage(Place p) async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse('${Config.serverUrl}/api/places/check').replace(
+              queryParameters: {
+                'lat': '${p.lat}',
+                'lng': '${p.lng}',
+                'km': '${p.km}',
+              },
+            ),
+          )
+          .timeout(const Duration(seconds: 25));
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      if (j is Map && j['found'] is num) return (j['found'] as num).toInt();
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

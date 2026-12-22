@@ -19,6 +19,7 @@ import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
 import '../turns.dart';
+import '../dialogs.dart';
 import '../friends.dart';
 import '../game_settings.dart';
 import '../places.dart';
@@ -44,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<(TurnRef, TurnState?)> _turns = [];
   final _name = TextEditingController();
   GameSettings _settings = GameSettings();
+  bool _allGames = false;
   StreamSubscription<Uri>? _links;
 
   @override
@@ -112,22 +114,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loadTurns();
   }
 
-  /// Vennelisten – herfra startes spil på skift.
+  /// Vennelisten – en genvej til spil med venner.
   Future<void> _openFriends() async {
     if (!await _ensureName() || !mounted) return;
-    final start = await Navigator.of(context)
-        .push<(List<String>, GameSettings)>(
-          MaterialPageRoute(
-            builder: (_) =>
-                FriendsScreen(name: _name.text.trim(), settings: _settings),
-          ),
-        );
+    final action = await Navigator.of(context).push<FriendsAction>(
+      MaterialPageRoute(builder: (_) => FriendsScreen(name: _name.text.trim())),
+    );
     await _reloadName();
-    if (start != null) {
-      await _useSettings(start.$2);
-      await _createTurn(friends: start.$1);
-    } else {
-      _loadTurns();
+    switch (action) {
+      case PlayFriend(:final friend):
+        await _newGame(friendId: friend.id);
+      case InviteNew():
+        await _newGame(settings: _settings.copyWith(who: 'friends'));
+      case null:
+        _loadTurns();
     }
   }
 
@@ -136,17 +136,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await s.save();
   }
 
-  /// "Nyt spil": vælg hvem, hvor og hvor længe.
-  Future<void> _newGame() async {
-    final res = await Navigator.of(context).push<(NewGameMode, GameSettings)>(
-      MaterialPageRoute(builder: (_) => NewGameScreen(settings: _settings)),
+  /// "Nyt spil": vælg hvem, hvor og hvor længe. [friendId] vælger en ven på
+  /// forhånd (spil på skift).
+  Future<void> _newGame({String? friendId, GameSettings? settings}) async {
+    if (!await _ensureName() || !mounted) return;
+    final res = await Navigator.of(context).push<NewGameChoice>(
+      MaterialPageRoute(
+        builder: (_) => NewGameScreen(
+          settings: settings ?? _settings,
+          name: _name.text.trim(),
+          friendId: friendId,
+        ),
+      ),
     );
     if (res == null) return;
-    await _useSettings(res.$2);
+    await _useSettings(res.settings);
+    if (res.turnBased) {
+      await _createTurn(friends: res.friends);
+      return;
+    }
     final c = await _client();
     if (c == null || !mounted) return;
     _open(c);
-    switch (res.$1) {
+    switch (res.mode) {
       case NewGameMode.solo:
         c.playSolo();
       case NewGameMode.friends:
@@ -244,7 +256,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -344,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         c.dispose();
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
         return;
       }
     }
@@ -361,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
       return;
     }
@@ -373,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final name = _name.text.trim();
     final newGame = FilledButton.icon(
-      onPressed: _newGame,
+      onPressed: () => _newGame(),
       icon: const Icon(Icons.add_rounded, size: 28),
       label: Text(tr('Nyt spil')),
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60)),
@@ -382,22 +395,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onPressed: _join,
       icon: const Icon(Icons.pin_rounded),
       label: Text(tr('Har en kode')),
-      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        textStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
-    List<Widget> games(int max) => [
-      if (_turns.isNotEmpty) ...[
-        _Heading(tr('Dine spil')),
-        const SizedBox(height: 10),
-        for (final (ref, st) in _turns.take(max))
-          _TurnTile(code: ref.code, state: st, onTap: () => _openTurn(ref)),
-        if (_turns.length > max)
-          Text(
-            tr('+{n} flere', {'n': _turns.length - max}),
-            style: TextStyle(color: Kort.inkSoft),
-          ),
-        const SizedBox(height: 16),
-      ],
-    ];
+    final empty = Text(
+      tr(
+        'Ingen spil i gang. Tryk Nyt spil for at spille alene, med familie og venner eller mod tilfældige.',
+      ),
+      style: TextStyle(color: Kort.inkSoft, fontSize: 17, height: 1.35),
+    );
+    List<Widget> games(int max) {
+      final shown = _allGames ? _turns.length : max;
+      return [
+        if (_turns.isNotEmpty) ...[
+          _Heading(tr('Dine spil')),
+          const SizedBox(height: 10),
+          for (final (ref, st) in _turns.take(shown))
+            _TurnTile(code: ref.code, state: st, onTap: () => _openTurn(ref)),
+          if (_turns.length > shown)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _allGames = true),
+                icon: const Icon(Icons.expand_more_rounded),
+                label: Text(tr('Vis alle spil ({n})', {'n': _turns.length})),
+              ),
+            ),
+          const SizedBox(height: 16),
+        ] else ...[
+          empty,
+          const SizedBox(height: 22),
+        ],
+      ];
+    }
+
     return Scaffold(
       body: Stack(
         children: [
@@ -476,15 +513,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                     panel: [
                       ...games(4),
-                      if (_turns.isEmpty) ...[
-                        Text(
-                          tr(
-                            'Ingen spil i gang. Start et nyt – alene, med venner eller mod tilfældige.',
-                          ),
-                          style: TextStyle(color: Kort.inkSoft, fontSize: 17),
-                        ),
-                        const SizedBox(height: 18),
-                      ],
                       newGame,
                       const SizedBox(height: 10),
                       haveCode,
@@ -516,7 +544,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         const SizedBox(height: 28),
-                        ...games(20),
+                        ...games(5),
                         newGame,
                         const SizedBox(height: 10),
                         haveCode,
@@ -964,19 +992,13 @@ class _CreditState extends State<_Credit> {
           children: [
             Text.rich(
               TextSpan(
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Kort.inkSoft.withValues(alpha: 0.55),
-                ),
+                style: TextStyle(fontSize: 12, color: Kort.inkSoft),
                 text: tr('Lavet med ❤️ i Dyssegård'),
               ),
             ),
             Text(
               tr('Version {v}', {'v': appVersion}),
-              style: TextStyle(
-                fontSize: 10,
-                color: Kort.inkSoft.withValues(alpha: 0.45),
-              ),
+              style: TextStyle(fontSize: 12, color: Kort.inkSoft),
             ),
           ],
         ),

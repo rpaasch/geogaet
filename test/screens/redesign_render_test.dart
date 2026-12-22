@@ -1,23 +1,25 @@
 @Tags(['screens'])
 library;
 
-import 'package:flutter/foundation.dart';
-
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable, TextField;
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:geogaet/mascot.dart';
-import 'package:geogaet/screens/home_screen.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
+import 'package:geogaet/mascot.dart';
+import 'package:geogaet/screens/home_screen.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart' show TextField, ListView;
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Skærmbilleder til gennemgang af det nye design (kortet er en pladsholder).
+/// Kør: flutter test test/screens/redesign_render_test.dart --update-goldens --run-skipped
 void main() {
   Mascot.clock = () => DateTime(2026, 6, 1);
+  PlacePickerScreen.showMap = false;
   setUpAll(() async {
     final loader = FontLoader('Bricolage');
     for (final w in [
@@ -32,17 +34,70 @@ void main() {
     await loader.load();
   });
 
+  var coverage = 3;
+  final server = MockClient((req) async {
+    final path = req.url.path;
+    Object body = {};
+    if (path.endsWith('/me')) {
+      body = {
+        'id': 'u1',
+        'name': 'Rasmus',
+        'friends': [
+          {'id': 'a', 'name': 'Line'},
+          {'id': 'b', 'name': 'Maja'},
+          {'id': 'c', 'name': 'Mormor Grethe'},
+        ],
+        'games': [],
+      };
+    } else if (path == '/api/places/check') {
+      body = {'found': coverage};
+    } else if (path == '/api/places') {
+      body = [
+        {
+          'name': 'Waterloo',
+          'detail': 'Brabant Wallon, Vallonien, Belgien',
+          'lat': 50.7148,
+          'lng': 4.3992,
+          'km': 3,
+        },
+        {
+          'name': 'Waterloo',
+          'detail': 'Ontario, Canada',
+          'lat': 43.46,
+          'lng': -80.52,
+          'km': 10,
+        },
+        {
+          'name': 'Waterloo Station',
+          'detail': 'London, England, Storbritannien',
+          'lat': 51.50,
+          'lng': -0.11,
+          'km': 1,
+        },
+      ];
+    }
+    return http.Response(
+      jsonEncode(body),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  });
+
   for (final (label, size, right) in const [
     ('duo_inder', Size(918, 646), 275.0),
     ('telefon', Size(390, 844), 0.0),
   ]) {
-    Future<void> setup(WidgetTester tester) async {
+    Future<void> setup(
+      WidgetTester tester, {
+      Map<String, Object>? extra,
+    }) async {
       forceLanguage(danish: true);
       SharedPreferences.setMockInitialValues({
         'name': 'Rasmus',
         'asked_name': true,
         'user_id': 'u1',
         'user_secret': 's',
+        ...?extra,
       });
       tester.view.physicalSize = size * 2.5;
       tester.view.devicePixelRatio = 2.5;
@@ -60,125 +115,116 @@ void main() {
       tester.takeException();
     }
 
-    Future<void> go(WidgetTester tester, String text) async {
-      await tester.tap(find.text(text), warnIfMissed: true);
+    Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       tester.takeException();
     }
 
+    Future<void> go(WidgetTester tester, String text) async {
+      final f = find.text(text).last;
+      await tester.ensureVisible(f);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(f, warnIfMissed: true);
+      await settle(tester);
+    }
+
     Future<void> shot(WidgetTester tester, String name) async {
       await expectLater(
         find.byType(PlonkadonkApp),
-        matchesGoldenFile('out/ny_${name}_$label.png'),
+        matchesGoldenFile('out/r_${name}_$label.png'),
       );
     }
 
-    testWidgets('ny forside $label', (tester) async {
+    Future<void> scrollTop(WidgetTester tester) async {
+      final l = find.byType(ListView);
+      if (l.evaluate().isNotEmpty) {
+        await tester.drag(l.last, const Offset(0, 3000));
+        await settle(tester);
+      }
+    }
+
+    void run(String name, Future<void> Function(WidgetTester) body) {
+      testWidgets('$name $label', (tester) async {
+        await http.runWithClient(() => body(tester), () => server);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+
+    run('forside', (tester) async {
       await setup(tester);
-      await shot(tester, 'forside');
-      debugDefaultTargetPlatformOverride = null;
-    });
-    testWidgets('nyt spil $label', (tester) async {
-      await setup(tester);
-      await go(tester, 'Nyt spil');
-      await shot(tester, 'nytspil');
-      await go(tester, 'Med venner');
-      await shot(tester, 'nytspil_venner');
-      debugDefaultTargetPlatformOverride = null;
-    });
-    testWidgets('profil $label', (tester) async {
-      await setup(tester);
-      await go(tester, 'Hej, Rasmus');
-      await shot(tester, 'profil');
-      debugDefaultTargetPlatformOverride = null;
-    });
-    testWidgets('venner $label', (tester) async {
-      final fake = MockClient(
-        (req) async => http.Response(
-          jsonEncode({
-            'id': 'u1',
-            'name': 'Rasmus',
-            'friends': [
-              {'id': 'a', 'name': 'Line'},
-              {'id': 'b', 'name': 'Maja'},
-              {'id': 'c', 'name': 'Anni'},
-            ],
-            'games': [],
-          }),
-          200,
-        ),
-      );
-      await http.runWithClient(() async {
-        await setup(tester);
-        await go(tester, 'Venner');
-        await shot(tester, 'venner');
-        await go(tester, 'Line');
-        await shot(tester, 'venner_line');
-      }, () => fake);
-      debugDefaultTargetPlatformOverride = null;
+      await shot(tester, '01_forside');
     });
 
-    testWidgets('hvor som helst $label', (tester) async {
-      PlacePickerScreen.showMap = false;
-      final fake = MockClient((req) async {
-        if (req.url.path == '/api/places') {
-          return http.Response(
-            jsonEncode([
-              {
-                'name': 'Waterloo',
-                'detail': 'Brabant Wallon, Vallonien, Belgien',
-                'lat': 50.7148,
-                'lng': 4.3992,
-                'km': 3,
-              },
-              {
-                'name': 'Waterloo',
-                'detail': 'Ontario, Canada',
-                'lat': 43.4643,
-                'lng': -80.5204,
-                'km': 10,
-              },
-              {
-                'name': 'Waterloo Station',
-                'detail': 'London, England, Storbritannien',
-                'lat': 51.5031,
-                'lng': -0.1132,
-                'km': 1,
-              },
-              {
-                'name': 'Waterloo',
-                'detail': 'Iowa, USA',
-                'lat': 42.4928,
-                'lng': -92.3426,
-                'km': 10,
-              },
-            ]),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response('{}', 404);
-      });
-      await http.runWithClient(() async {
-        await setup(tester);
-        await go(tester, 'Nyt spil');
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-        await tester.pump(const Duration(milliseconds: 300));
-        await go(tester, 'Hvor som helst');
-        await shot(tester, 'sted_tom');
-        await tester.enterText(find.byType(TextField), 'Waterloo');
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        await shot(tester, 'sted_soeg');
-        await go(tester, 'Brabant Wallon, Vallonien, Belgien');
-        await shot(tester, 'sted_valgt');
-        await go(tester, 'Spil her');
-        await shot(tester, 'sted_nytspil');
-      }, () => fake);
-      debugDefaultTargetPlatformOverride = null;
+    run('nyt spil', (tester) async {
+      await setup(tester);
+      await go(tester, 'Nyt spil');
+      await shot(tester, '02_nytspil_alene');
+      await go(tester, 'Med venner');
+      await scrollTop(tester);
+      await shot(tester, '03_venner_samtidig');
+      await go(tester, 'På skift');
+      await go(tester, 'Line');
+      await scrollTop(tester);
+      await shot(tester, '04_venner_paaskift');
+    });
+
+    run('tilfaeldige', (tester) async {
+      coverage = 3;
+      await setup(
+        tester,
+        extra: {
+          'region': 'point',
+          'place': jsonEncode({
+            'name': 'Waterloo',
+            'detail': 'Brabant Wallon, Vallonien, Belgien',
+            'lat': 50.7,
+            'lng': 4.4,
+            'km': 3,
+          }),
+        },
+      );
+      await go(tester, 'Nyt spil');
+      await go(tester, 'Tilfældige');
+      await shot(tester, '05_tilfaeldige');
+    });
+
+    run('venneliste', (tester) async {
+      await setup(tester);
+      await go(tester, 'Venner');
+      await shot(tester, '06_venneliste');
+      await go(tester, 'Redigér');
+      await shot(tester, '07_venneliste_rediger');
+      await go(tester, 'Færdig');
+      await go(tester, 'Maja');
+      await scrollTop(tester);
+      await shot(tester, '08_fra_ven');
+    });
+
+    run('sted', (tester) async {
+      coverage = 1;
+      await setup(tester);
+      await go(tester, 'Nyt spil');
+      await go(tester, 'Vælg et sted');
+      await shot(tester, '09_sted_tom');
+      await tester.enterText(find.byType(TextField), 'Waterloo');
+      await settle(tester);
+      await shot(tester, '10_sted_soeg');
+      await go(tester, 'Brabant Wallon, Vallonien, Belgien');
+      await shot(tester, '11_sted_valgt');
+      await go(tester, 'Vælg stedet');
+      await shot(tester, '12_sted_faa_billeder');
+      coverage = 3;
+      await go(tester, 'Prøv 10 km');
+      await settle(tester);
+      await shot(tester, '13_sted_nytspil');
+    });
+
+    run('profil', (tester) async {
+      await setup(tester);
+      await go(tester, 'Hej, Rasmus');
+      await shot(tester, '14_profil');
     });
   }
 }

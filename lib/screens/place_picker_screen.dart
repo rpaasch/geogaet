@@ -1,6 +1,6 @@
 part of 'home_screen.dart';
 
-/// "Hvor som helst": søg efter et sted i hele verden og vælg, hvor stort et
+/// "Vælg et sted": søg efter et sted i hele verden og vælg, hvor stort et
 /// område omkring det, der skal spilles i. Returnerer det valgte [Place].
 class PlacePickerScreen extends StatefulWidget {
   const PlacePickerScreen({super.key, this.initial});
@@ -23,6 +23,62 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
   Timer? _debounce;
   int _seq = 0;
   GoogleMapController? _map;
+  bool _checking = false;
+
+  static String _sizeName(int km) => switch (km) {
+    1 => tr('Et kvarter'),
+    3 => tr('En bydel eller lille by'),
+    10 => tr('En by'),
+    30 => tr('Byen og egnen omkring'),
+    100 => tr('En landsdel'),
+    _ => tr('Et helt land eller mere'),
+  };
+
+  /// Tjek, at der er Street View nok, før stedet vælges.
+  Future<void> _confirm() async {
+    var p = _place!;
+    setState(() => _checking = true);
+    final found = await PlaceSearch.coverage(p);
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (found == null || found >= 3) {
+      Navigator.pop(context, p);
+      return;
+    }
+    final bigger = Place.radiusChoices.where((k) => k > p.km).firstOrNull;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Mascot(size: 80),
+        title: Text(tr('Her er for få billeder')),
+        content: Text(
+          bigger == null
+              ? tr(
+                  'Plonk fandt næsten ingen Street View-billeder her. Prøv et andet sted.',
+                )
+              : tr(
+                  'Plonk fandt kun få Street View-billeder inden for {km} km. Prøv et større område.',
+                  {'km': p.km},
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Tilbage')),
+          ),
+          if (bigger != null)
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Prøv {km} km', {'km': bigger})),
+            ),
+        ],
+      ),
+    );
+    if (choice == true && bigger != null && mounted) {
+      _setKm(bigger);
+      await _confirm();
+    }
+  }
 
   @override
   void initState() {
@@ -68,7 +124,7 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
       if (!mounted || seq != _seq) return;
       setState(() {
         _results = [];
-        _error = '$e'.replaceFirst('Exception: ', '');
+        _error = friendlyError(e);
       });
     } finally {
       if (mounted && seq == _seq) setState(() => _searching = false);
@@ -286,7 +342,7 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
         ),
         const SizedBox(height: 18),
         Text(
-          tr('Hvor mange km fra {name}?', {'name': p.name}),
+          tr('Hvor stort et område?'),
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -294,18 +350,34 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        _Segmented<int>(
-          values: Place.radiusChoices,
-          selected: p.km,
-          label: (v) => '$v',
-          onSelected: _setKm,
+        LayoutBuilder(
+          builder: (context, c) {
+            final w = (c.maxWidth - 16) / 3;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final k in Place.radiusChoices)
+                  SizedBox(
+                    width: w,
+                    child: _KmButton(
+                      km: k,
+                      selected: k == p.km,
+                      onTap: () => _setKm(k),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 10),
         Text(
-          tr(
-            'Street View findes ikke alle steder. Bliver der for få billeder, så vælg et større område.',
-          ),
-          style: TextStyle(color: Kort.inkSoft, fontSize: 14),
+          tr('{size} – {km} km fra {name}. Jo mindre område, jo sværere.', {
+            'size': _sizeName(p.km),
+            'km': p.km,
+            'name': p.name,
+          }),
+          style: TextStyle(color: Kort.inkSoft, fontSize: 15),
         ),
       ],
     );
@@ -331,7 +403,7 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
     final p = _place;
     final searching = _query.text.trim().length >= 2;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Hvor som helst'))),
+      appBar: AppBar(title: Text(tr('Vælg et sted'))),
       body: SafeArea(
         top: false,
         child: Center(
@@ -362,15 +434,74 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                     child: FilledButton.icon(
-                      onPressed: () => Navigator.pop(context, p),
-                      icon: const Icon(Icons.check_rounded, size: 26),
-                      label: Text(tr('Spil her')),
+                      onPressed: _checking ? null : _confirm,
+                      icon: _checking
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.6,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.check_rounded, size: 26),
+                      label: Text(
+                        _checking
+                            ? tr('Leder efter billeder …')
+                            : tr('Vælg stedet'),
+                      ),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(56),
                       ),
                     ),
                   ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _KmButton extends StatelessWidget {
+  const _KmButton({
+    required this.km,
+    required this.selected,
+    required this.onTap,
+  });
+  final int km;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? Kort.ink : Kort.ink.withValues(alpha: 0.2),
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: Text(
+                '$km km',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? Kort.paper : Kort.ink,
+                ),
+              ),
             ),
           ),
         ),

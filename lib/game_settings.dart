@@ -14,7 +14,15 @@ class GameSettings {
     this.place,
     this.rounds = 5,
     this.seconds = 90,
+    this.who = 'solo',
+    this.turnBased = false,
   });
+
+  /// Sidste valg under "Hvem?": solo | friends | random.
+  final String who;
+
+  /// Med venner: på skift (true) eller samtidig (false).
+  final bool turnBased;
 
   /// dk | cities | eu | world | custom (egne områder) | point (hvor som helst)
   final String region;
@@ -39,7 +47,11 @@ class GameSettings {
     Place? place,
     int? rounds,
     int? seconds,
+    String? who,
+    bool? turnBased,
   }) => GameSettings(
+    who: who ?? this.who,
+    turnBased: turnBased ?? this.turnBased,
     region: region ?? this.region,
     areas: areas ?? this.areas,
     place: place ?? this.place,
@@ -71,6 +83,8 @@ class GameSettings {
       place: place,
       rounds: prefs.getInt('rounds') ?? 5,
       seconds: prefs.getInt('seconds') ?? 90,
+      who: prefs.getString('who') ?? 'solo',
+      turnBased: prefs.getBool('turn_based') ?? false,
     );
   }
 
@@ -79,6 +93,8 @@ class GameSettings {
     await prefs.setString('region', region);
     await prefs.setInt('rounds', rounds);
     await prefs.setInt('seconds', seconds);
+    await prefs.setString('who', who);
+    await prefs.setBool('turn_based', turnBased);
     await AreaSelection.write(areas);
     if (place != null) {
       await prefs.setString('place', jsonEncode(place!.toJson()));

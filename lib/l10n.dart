@@ -230,6 +230,63 @@ const _en = <String, String>{
       "Place search is not working right now. Try again.",
   "Vælg et sted.": "Choose a place.",
   "Ukendt radius.": "Unknown radius.",
+  "Plonk kan ikke få fat i serveren. Tjek internettet og prøv igen.":
+      "Plonk can't reach the server. Check your internet and try again.",
+  "Hvordan?": "How?",
+  "I spiller på samme tid. Du får et link, du kan sende.":
+      "You play at the same time. You get a link to send.",
+  "Hver især, når det passer. I har op til 7 dage.":
+      "Each of you when it suits you. You have up to 7 days.",
+  "Vennelisten kunne ikke hentes. Du kan stadig starte og sende et link.":
+      "Couldn't load your friends. You can still start and send a link.",
+  "Du får et link, du kan sende. Når I har spillet sammen, står de her.": "You get a link to send. Once you've played together, they'll show up here.",
+  "Vælg nogen, eller start og send et link.":
+      "Pick someone, or start and send a link.",
+  "Spillet kommer på deres liste. Du kan også sende et link til andre.":
+      "The game appears on their list. You can also send a link to others.",
+  "Start spil på skift": "Start turn-based game",
+  "Med familie og venner – samtidig eller på skift.":
+      "With family and friends – at the same time or taking turns.",
+  "Mod andre, der spiller lige nu – 5 runder à 90 sekunder.":
+      "Against others playing right now – 5 rounds of 90 seconds.",
+  "Tilfældige spiller kun i de faste områder, så Danmark er valgt.":
+      "Random games only use the fixed areas, so Denmark is selected.",
+  "Tilfældige spiller kun i de faste områder.":
+      "Random games only use the fixed areas.",
+  "Hvor mange runder?": "How many rounds?",
+  "Tryk for at ændre": "Tap to change",
+  "Vælg et sted": "Choose a place",
+  "Søg en by eller et sted i verden": "Search for a town or place in the world",
+  "{km} km omkring": "{km} km around",
+  "tryk for at ændre": "tap to change",
+  "Invitér en ny": "Invite someone new",
+  "Når I har spillet sammen, kommer I på hinandens venneliste.":
+      "Once you've played together, you're on each other's friend list.",
+  "Tryk på en ven for at fjerne dem.": "Tap a friend to remove them.",
+  "Redigér": "Edit",
+  "Ingen spil i gang. Tryk Nyt spil for at spille alene, med familie og venner eller mod tilfældige.": "No games going. Tap New game to play solo, with family and friends or against random players.",
+  "Vis alle spil ({n})": "Show all games ({n})",
+  "Erstat profilen?": "Replace the profile?",
+  "Venner og spil på skift fra profilen på denne telefon forsvinder herfra. Gem først denne telefons gendannelseskode, hvis du vil kunne få dem tilbage.": "Friends and turn-based games from this phone's profile will disappear from here. Save this phone's recovery code first if you want them back.",
+  "Erstat": "Replace",
+  "Skriv dit navn først.": "Enter your name first.",
+  "Et kvarter": "A neighbourhood",
+  "En bydel eller lille by": "A district or small town",
+  "En by": "A town",
+  "Byen og egnen omkring": "The town and the area around it",
+  "En landsdel": "A region",
+  "Et helt land eller mere": "A whole country or more",
+  "Her er for få billeder": "Too few images here",
+  "Plonk fandt næsten ingen Street View-billeder her. Prøv et andet sted.":
+      "Plonk found almost no Street View images here. Try another place.",
+  "Plonk fandt kun få Street View-billeder inden for {km} km. Prøv et større område.": "Plonk found only a few Street View images within {km} km. Try a larger area.",
+  "Tilbage": "Back",
+  "Prøv {km} km": "Try {km} km",
+  "Hvor stort et område?": "How big an area?",
+  "{size} – {km} km fra {name}. Jo mindre område, jo sværere.":
+      "{size} – {km} km from {name}. The smaller the area, the harder.",
+  "Leder efter billeder …": "Looking for images …",
+  "Vælg stedet": "Choose this place",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

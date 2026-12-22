@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../dialogs.dart';
 import '../friends.dart';
 import '../l10n.dart';
 import '../mascot.dart';
@@ -72,7 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
       return;
     }
@@ -167,6 +168,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     c.dispose();
     if (code == null || code.trim().isEmpty || !mounted) return;
+    // Har telefonen allerede en profil, skal man bekræfte, at den erstattes.
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('user_id') != null && mounted) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Erstat profilen?')),
+          content: Text(
+            tr(
+              'Venner og spil på skift fra profilen på denne telefon forsvinder herfra. Gem først denne telefons gendannelseskode, hvis du vil kunne få dem tilbage.',
+            ),
+          ),
+          actions: confirmActions(
+            ctx,
+            keep: tr('Annullér'),
+            destroy: tr('Erstat'),
+          ),
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     setState(() => _busy = true);
     try {
       final p = await FriendsApi.restore(code);
@@ -180,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -249,6 +271,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     minimumSize: const Size.fromHeight(48),
                   ),
                 ),
+                if (_name.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      tr('Skriv dit navn først.'),
+                      style: TextStyle(color: Kort.inkSoft, fontSize: 14),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: _busy ? null : _restore,
