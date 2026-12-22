@@ -45,9 +45,26 @@ void main() {
     await step(tester, '01-forside', seconds: 6);
 
     // Spil "Verden" – der var et nedbrud, da gættet blev sendt.
-    await tester.tap(find.text('Nyt spil'));
-    await tester.pump(const Duration(milliseconds: 800));
-    await tester.tap(find.text('Verden'));
+    // På en liggende telefon står knapperne under folden – rul dem frem.
+    Future<void> tapText(String text) async {
+      final f = find.text(text);
+      if (f.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          f,
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
+      await tester.ensureVisible(f.first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(f.first);
+    }
+
+    await tapText('Nyt spil');
+    await step(tester, '01b-nyt-spil', seconds: 2);
+    await tapText('Alene');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tapText('Verden');
     await tester.pump(const Duration(milliseconds: 300));
     final solo = find.text('Start');
     await tester.tap(solo);
