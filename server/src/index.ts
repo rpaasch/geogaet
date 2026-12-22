@@ -1980,16 +1980,17 @@ export class Auth extends DurableObject<Env> {
     }
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
     const token = newToken();
-    d.pending = { codeHash: await sha256Hex(code), token, expires: now + LOGIN_TTL_MS, attempts: 0, claimUser };
-    d.sent.push(now);
-    await this.ctx.storage.put("auth", d);
     const mail = loginMail(code, `https://plonkadonk.netdot.dk/l/${key}/${token}${en ? "?en" : ""}`, en);
     try {
       await this.env.EMAIL.send({ to: email, from: MAIL_FROM, subject: mail.subject, html: mail.html, text: mail.text });
     } catch (e) {
       console.log(JSON.stringify({ fejl: "mail", kode: (e as { code?: string }).code ?? String(e) }));
-      return { error: en ? "The email could not be sent. Check the address." : "Mailen kunne ikke sendes. Tjek adressen." };
+      return { error: en ? "The email could not be sent. Try again later." : "Mailen kunne ikke sendes. Prøv igen senere." };
     }
+    // Kun sendte mails tæller med i begrænsningen.
+    d.pending = { codeHash: await sha256Hex(code), token, expires: now + LOGIN_TTL_MS, attempts: 0, claimUser };
+    d.sent.push(now);
+    await this.ctx.storage.put("auth", d);
     return { ok: true };
   }
 
