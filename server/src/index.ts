@@ -84,11 +84,11 @@ async function searchPlaces(q: string, lang: string): Promise<unknown[]> {
     if (seen.has(key)) continue;
     seen.add(key);
     // Foreslået radius ud fra stedets størrelse.
-    let km = 3;
+    let km = 10;
     if (r.boundingbox) {
       const [s1, n1, w1, e1] = r.boundingbox.map(Number);
       const diag = distanceKm(s1, w1, n1, e1);
-      km = CIRCLE_KM.find((k) => k * 2 >= diag * 0.8) ?? 300;
+      km = Math.max(10, CIRCLE_KM.find((k) => k * 2 >= diag * 0.8) ?? 300);
     }
     out.push({ name, detail, lat: Number(r.lat), lng: Number(r.lon), km });
   }
@@ -575,9 +575,28 @@ export default {
       if (invite) {
         const res = await fetch(SITE_BASE + "invite.html", { cf: { cacheTtl: 300, cacheEverything: true } });
         if (res.ok) {
-          const html = (await res.text()).replaceAll("{{KODE}}", invite[1].toUpperCase());
+          const code = invite[1].toUpperCase();
+          // Forhåndsvisningen i Beskeder/Messenger: hvem inviterer, og hvor spilles der?
+          let title = "Spil Plonkadonk med mig!";
+          let desc = "Se et billede fra et sted i verden, og gæt hvor det er.";
+          try {
+            const g =
+              (await env.TURN.get(env.TURN.idFromName(code)).summary()) ??
+              (await env.ROOM.get(env.ROOM.idFromName(code)).summary());
+            if (g) {
+              const host = g.host ? String(g.host) : "";
+              title = host ? `${host} udfordrer dig i Plonkadonk` : "Du er udfordret i Plonkadonk";
+              desc = `Hvor godt kender du ${g.regionName}? ${g.rounds} runder.`;
+            }
+          } catch {}
+          const esc = (t: string) =>
+            t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          const html = (await res.text())
+            .replaceAll("{{KODE}}", code)
+            .replaceAll("{{OG_TITLE}}", esc(title))
+            .replaceAll("{{OG_DESC}}", esc(desc));
           return new Response(html, {
-            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" },
           });
         }
       }

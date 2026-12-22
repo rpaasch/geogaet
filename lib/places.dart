@@ -12,7 +12,7 @@ class Place {
     required this.lat,
     required this.lng,
     this.detail = '',
-    this.km = 3,
+    this.km = 10,
   });
 
   final String name;
@@ -37,13 +37,13 @@ class Place {
   }
 
   factory Place.fromJson(Map<String, dynamic> j) {
-    final km = (j['km'] as num?)?.toInt() ?? 3;
+    final km = (j['km'] as num?)?.toInt() ?? 10;
     return Place(
       name: j['name'] as String,
       detail: j['detail'] as String? ?? '',
       lat: (j['lat'] as num).toDouble(),
       lng: (j['lng'] as num).toDouble(),
-      km: radiusChoices.contains(km) ? km : 3,
+      km: radiusChoices.contains(km) ? km : 10,
     );
   }
 

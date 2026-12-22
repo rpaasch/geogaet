@@ -58,7 +58,7 @@ void main() {
           'detail': 'Brabant Wallon, Vallonien, Belgien',
           'lat': 50.7148,
           'lng': 4.3992,
-          'km': 3,
+          'km': 10,
         },
         {
           'name': 'Waterloo',
@@ -162,12 +162,12 @@ void main() {
       await go(tester, 'Nyt spil');
       await shot(tester, '02_nytspil_alene');
       await go(tester, 'Med venner');
-      await scrollTop(tester);
-      await shot(tester, '03_venner_samtidig');
-      await go(tester, 'På skift');
       await go(tester, 'Line');
       await scrollTop(tester);
-      await shot(tester, '04_venner_paaskift');
+      await shot(tester, '03_venner_paaskift');
+      await go(tester, 'Samtidig');
+      await scrollTop(tester);
+      await shot(tester, '04_venner_samtidig');
     });
 
     run('tilfaeldige', (tester) async {
@@ -186,7 +186,7 @@ void main() {
         },
       );
       await go(tester, 'Nyt spil');
-      await go(tester, 'Tilfældige');
+      await go(tester, 'Andre spillere');
       await shot(tester, '05_tilfaeldige');
     });
 
@@ -212,11 +212,13 @@ void main() {
       await settle(tester);
       await shot(tester, '10_sted_soeg');
       await go(tester, 'Brabant Wallon, Vallonien, Belgien');
+      await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+      await settle(tester);
       await shot(tester, '11_sted_valgt');
       await go(tester, 'Vælg stedet');
       await shot(tester, '12_sted_faa_billeder');
       coverage = 3;
-      await go(tester, 'Prøv 10 km');
+      await go(tester, 'Prøv 30 km');
       await settle(tester);
       await shot(tester, '13_sted_nytspil');
     });

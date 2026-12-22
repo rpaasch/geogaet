@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'l10n.dart';
 
 /// Invitationer: et link, man kan sende til dem, man vil spille med.
@@ -40,21 +42,39 @@ class Invite {
   }
 
   /// Åbner telefonens del-menu med invitationen.
-  /// [about] beskriver spillet, fx "Danmark · 5 runder".
+  /// [region] og [rounds] beskriver spillet; [turnBased] om man spiller på skift.
   static Future<void> share(
     BuildContext context,
     String code, {
-    String about = '',
+    String region = '',
+    int rounds = 0,
+    bool turnBased = false,
   }) async {
     final box = context.findRenderObject() as RenderBox?;
-    final text = tr(
-      'Spil Plonkadonk med mig! {about}Tryk på linket, eller brug koden {code} i appen: {url}',
-      {
-        'about': about.isEmpty ? '' : '($about) ',
+    final prefs = await SharedPreferences.getInstance();
+    final name = (prefs.getString('name') ?? '').trim();
+    final lines = [
+      if (region.isNotEmpty)
+        tr('{who} udfordrer dig i Plonkadonk: Hvor godt kender du {region}?', {
+          'who': name.isEmpty ? tr('Jeg') : name,
+          'region': region,
+        })
+      else
+        tr('{who} udfordrer dig i Plonkadonk!', {
+          'who': name.isEmpty ? tr('Jeg') : name,
+        }),
+      [
+        if (rounds > 0) tr('{n} runder', {'n': rounds}),
+        turnBased
+            ? tr('spil, når det passer dig.')
+            : tr('vi spiller samtidig.'),
+      ].join(' – '),
+      tr('Tryk her: {url}', {'url': url(code)}),
+      tr('(Har du appen, kan du også bruge koden {code}.)', {
         'code': code.toUpperCase(),
-        'url': url(code),
-      },
-    );
+      }),
+    ];
+    final text = lines.join('\n');
     try {
       await SharePlus.instance.share(
         ShareParams(

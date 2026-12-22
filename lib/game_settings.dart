@@ -13,9 +13,9 @@ class GameSettings {
     this.areas = const [],
     this.place,
     this.rounds = 5,
-    this.seconds = 90,
+    this.seconds = 120,
     this.who = 'solo',
-    this.turnBased = false,
+    this.turnBased = true,
   });
 
   /// Sidste valg under "Hvem?": solo | friends | random.
@@ -82,9 +82,9 @@ class GameSettings {
       areas: await AreaSelection.read(),
       place: place,
       rounds: prefs.getInt('rounds') ?? 5,
-      seconds: prefs.getInt('seconds') ?? 90,
+      seconds: prefs.getInt('seconds') ?? 120,
       who: prefs.getString('who') ?? 'solo',
-      turnBased: prefs.getBool('turn_based') ?? false,
+      turnBased: prefs.getBool('turn_based') ?? true,
     );
   }
 

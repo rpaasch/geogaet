@@ -287,6 +287,58 @@ const _en = <String, String>{
       "{size} – {km} km from {name}. The smaller the area, the harder.",
   "Leder efter billeder …": "Looking for images …",
   "Vælg stedet": "Choose this place",
+  "Rul ned": "Scroll down",
+  "Mere": "More",
+  "Jeg er inviteret": "I've been invited",
+  "Du ser et billede fra et sted i verden og gætter, hvor det er. Tryk Nyt spil for at spille alene eller med familien.": "You see a picture from somewhere in the world and guess where it is. Tap New game to play solo or with family.",
+  "Ny – send link": "New – send link",
+  "Spillet dukker op på deres liste i appen.":
+      "The game shows up on their list in the app.",
+  "Du får et link, du kan sende til nye.":
+      "You get a link to send to new players.",
+  "Du får et link, du kan sende til dem. Når I har spillet sammen, står de her.": "You get a link to send them. Once you've played together, they'll show up here.",
+  "Du spiller nu, de andre når de har tid – inden for 7 dage. Som brevskak.": "You play now, the others when they have time – within 7 days. Like chess by mail.",
+  "I spiller nu, på samme tid – fx når I sidder sammen eller ringer. Du sender et link.": "You play now, at the same time – e.g. when you're together or on the phone. You send a link.",
+  "Andre spillere": "Other players",
+  "Med familie og venner – på skift eller samtidig.":
+      "With family and friends – taking turns or at the same time.",
+  "Mod nogen, du ikke kender, der spiller lige nu – 5 runder à 90 sekunder.": "Against people you don't know who are playing right now – 5 rounds of 90 seconds.",
+  "Mod andre spillere kan man kun bruge de faste områder, så Danmark er valgt.": "Against other players only the fixed areas can be used, so Denmark is selected.",
+  "Mod andre spillere kan man kun bruge de faste områder.":
+      "Against other players only the fixed areas can be used.",
+  "Uden ur": "No clock",
+  "Skift": "Change",
+  "{who} udfordrer dig i Plonkadonk: Hvor godt kender du {region}?":
+      "{who} challenges you in Plonkadonk: How well do you know {region}?",
+  "{who} udfordrer dig i Plonkadonk!": "{who} challenges you in Plonkadonk!",
+  "Jeg": "I",
+  "spil, når det passer dig.": "play whenever it suits you.",
+  "vi spiller samtidig.": "we'll play at the same time.",
+  "Tryk her: {url}": "Tap here: {url}",
+  "(Har du appen, kan du også bruge koden {code}.)":
+      "(If you have the app, you can also use the code {code}.)",
+  "Din profil": "Your profile",
+  "Vis kode til ny telefon": "Show code for a new phone",
+  "Har du en kode fra en anden telefon?":
+      "Do you have a code from another phone?",
+  "Hent profil fra anden telefon": "Bring profile from another phone",
+  "Her er for få vejbilleder": "Too few street images here",
+  "Plonk har traltet rundt omkring {name} og fandt næsten ingen vejbilleder. Prøv et andet sted.": "Plonk trudged around {name} and found almost no street images. Try another place.",
+  "Plonk har traltet rundt omkring {name} og fandt kun få vejbilleder inden for {km} km. Prøv et større område.": "Plonk trudged around {name} and found only a few street images within {km} km. Try a larger area.",
+  "Andet sted": "Another place",
+  "Plonk kigger efter vejbilleder …": "Plonk is looking for street images …",
+  "Plonk kunne ikke tjekke billederne – vi prøver alligevel.":
+      "Plonk couldn't check the images – we'll try anyway.",
+  "Plonk fandt masser af vejbilleder her.":
+      "Plonk found plenty of street images here.",
+  "For få vejbilleder her.": "Too few street images here.",
+  "Pointene tilpasses området, så det er fair.":
+      "Points are adjusted to the area, so it is fair.",
+  "{size} – billederne findes inden for {km} km fra {name}. Jo mindre område, jo sværere.": "{size} – the images are within {km} km of {name}. The smaller the area, the harder.",
+  "Senest": "Recent",
+  "Skriv en by eller et sted – eller prøv et af disse:":
+      "Type a town or place – or try one of these:",
+  "Vælg et andet sted": "Choose another place",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

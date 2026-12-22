@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import '../insets.dart';
@@ -152,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (res == null) return;
     await _useSettings(res.settings);
     if (res.turnBased) {
-      await _createTurn(friends: res.friends);
+      await _createTurn(friends: res.friends, shareLink: res.shareLink);
       return;
     }
     final c = await _client();
@@ -219,7 +220,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Opret et spil på skift – med [friends] fra vennelisten, eller uden
   /// (så sender man en invitation fra spillet).
-  Future<void> _createTurn({List<String> friends = const []}) async {
+  /// Områdets navn, som det står i en invitation.
+  String _regionName(GameSettings s) {
+    if (s.point && s.place != null) return s.place!.name;
+    if (s.custom && s.areas.isNotEmpty) return AreaSelection.summary(s.areas);
+    return regionById(s.region).label;
+  }
+
+  Future<void> _createTurn({
+    List<String> friends = const [],
+    bool shareLink = false,
+  }) async {
     if (!await _ensureName()) return;
     Map<String, String>? user;
     try {
@@ -252,6 +263,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
+      // Skal der også inviteres nye, åbnes del-menuen med det samme.
+      if (shareLink) {
+        await Invite.share(
+          context,
+          ref.code,
+          region: _regionName(_settings),
+          rounds: _settings.rounds,
+          turnBased: true,
+        );
+        if (!mounted) return;
+      }
       await _openTurn(ref);
     } catch (e) {
       if (!mounted) return;
@@ -394,7 +416,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final haveCode = OutlinedButton.icon(
       onPressed: _join,
       icon: const Icon(Icons.pin_rounded),
-      label: Text(tr('Har en kode')),
+      label: Text(tr('Jeg er inviteret')),
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
         textStyle: const TextStyle(
@@ -406,7 +428,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     final empty = Text(
       tr(
-        'Ingen spil i gang. Tryk Nyt spil for at spille alene, med familie og venner eller mod tilfældige.',
+        'Du ser et billede fra et sted i verden og gætter, hvor det er. Tryk Nyt spil for at spille alene eller med familien.',
       ),
       style: TextStyle(color: Kort.inkSoft, fontSize: 17, height: 1.35),
     );
@@ -813,10 +835,14 @@ class _RegionCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.trailing,
+    this.hint,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Til skærmlæsere: hvad et tryk gør, når det ikke er oplagt.
+  final String? hint;
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
@@ -824,62 +850,72 @@ class _RegionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? Kort.paper : Kort.ink;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      decoration: BoxDecoration(
-        color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: selected ? Kort.ink : Kort.ink.withValues(alpha: 0.15),
-          width: 1.5,
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      hint: hint,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        decoration: BoxDecoration(
+          color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              subtitle == null ? 20 : 14,
-              14,
-              subtitle == null ? 20 : 14,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: fg,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+          border: Border.all(
+            color: selected ? Kort.ink : Kort.ink.withValues(alpha: 0.15),
+            width: 1.5,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                subtitle == null ? 20 : 14,
+                14,
+                subtitle == null ? 20 : 14,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          subtitle!,
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13,
-                            color: selected ? Kort.land : Kort.inkSoft,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
                           ),
                         ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: selected ? Kort.land : Kort.inkSoft,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-              ],
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -905,34 +941,40 @@ class _Segmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 48,
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Kort.ink.withValues(alpha: 0.15), width: 1.5),
       ),
-      child: Row(
-        children: [
-          for (final v in values)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: v == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(v),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    decoration: BoxDecoration(
-                      color: v == selected ? Kort.ink : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final v in values)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: v == selected,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelected(v),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      decoration: BoxDecoration(
+                        color: v == selected ? Kort.ink : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      alignment: Alignment.center,
+                      constraints: const BoxConstraints(minHeight: 42),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 4,
+                      ),
                       child: Text(
                         label(v),
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: v == selected
@@ -945,8 +987,8 @@ class _Segmented<T> extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

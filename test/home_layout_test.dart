@@ -14,7 +14,10 @@ void main() {
         'Forsiden passer på ${size.width}x${size.height} (${danish ? 'da' : 'en'})',
         (tester) async {
           forceLanguage(danish: danish);
-          SharedPreferences.setMockInitialValues({'asked_name': true});
+          SharedPreferences.setMockInitialValues({
+            'asked_name': true,
+            'name': 'Test',
+          });
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
@@ -24,7 +27,7 @@ void main() {
           final newGame = find.text(danish ? 'Nyt spil' : 'New game');
           expect(newGame, findsOneWidget);
           expect(
-            find.text(danish ? 'Har en kode' : 'Have a code'),
+            find.text(danish ? 'Jeg er inviteret' : "I've been invited"),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -34,7 +37,13 @@ void main() {
           expect(find.text(danish ? 'Alene' : 'Solo'), findsOneWidget);
           expect(find.text(danish ? 'Danmark' : 'Denmark'), findsOneWidget);
           expect(find.text('Start'), findsOneWidget);
-          expect(find.text(danish ? 'Fri tid' : 'No limit'), findsWidgets);
+          final noClock = find.text(danish ? 'Uden ur' : 'No clock');
+          await tester.scrollUntilVisible(
+            noClock,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(noClock, findsWidgets);
           expect(tester.takeException(), isNull);
         },
       );

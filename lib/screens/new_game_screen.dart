@@ -5,12 +5,20 @@ enum NewGameMode { solo, friends, random }
 
 /// Det, man har valgt på "Nyt spil".
 class NewGameChoice {
-  const NewGameChoice(this.mode, this.settings, {this.friends = const []});
+  const NewGameChoice(
+    this.mode,
+    this.settings, {
+    this.friends = const [],
+    this.shareLink = false,
+  });
   final NewGameMode mode;
   final GameSettings settings;
 
   /// Venner, der skal med i et spil på skift (kan være tom – så sendes et link).
   final List<String> friends;
+
+  /// Åbn del-menuen med et link, når spillet er oprettet.
+  final bool shareLink;
 
   bool get turnBased => mode == NewGameMode.friends && settings.turnBased;
 }
@@ -38,6 +46,9 @@ class _NewGameScreenState extends State<NewGameScreen> {
       ? widget.settings
       : widget.settings.copyWith(who: 'friends', turnBased: true);
   late final Set<String> _picked = {?widget.friendId};
+
+  /// "+ Ny (send link)" under Hvem skal med?
+  bool _shareLink = false;
   List<Friend>? _friends;
   bool _friendsFailed = false;
   bool _movedToDk = false;
@@ -93,7 +104,12 @@ class _NewGameScreenState extends State<NewGameScreen> {
     if (!_s.ready) return;
     Navigator.pop(
       context,
-      NewGameChoice(_mode, _s, friends: _turn ? _picked.toList() : const []),
+      NewGameChoice(
+        _mode,
+        _s,
+        friends: _turn ? _picked.toList() : const [],
+        shareLink: _turn && (_shareLink || _picked.isEmpty),
+      ),
     );
   }
 
@@ -101,7 +117,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
     NewGameMode.solo => tr('Start'),
     NewGameMode.random => tr('Find modspillere'),
     NewGameMode.friends when !_s.turnBased => tr('Start og invitér'),
-    _ when _picked.isEmpty => tr('Start og invitér'),
+    _ when _picked.isEmpty || _shareLink => tr('Start og invitér'),
     _ => tr('Start spil på skift'),
   };
 
@@ -111,17 +127,21 @@ class _NewGameScreenState extends State<NewGameScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _OptionCard(
-          title: tr('Samtidig'),
-          subtitle: tr('I spiller på samme tid. Du får et link, du kan sende.'),
-          selected: !_s.turnBased,
-          onTap: () => setState(() => _s = _s.copyWith(turnBased: false)),
+          title: tr('På skift'),
+          subtitle: tr(
+            'Du spiller nu, de andre når de har tid – inden for 7 dage. Som brevskak.',
+          ),
+          selected: _s.turnBased,
+          onTap: () => setState(() => _s = _s.copyWith(turnBased: true)),
         ),
         const SizedBox(height: 8),
         _OptionCard(
-          title: tr('På skift'),
-          subtitle: tr('Hver især, når det passer. I har op til 7 dage.'),
-          selected: _s.turnBased,
-          onTap: () => setState(() => _s = _s.copyWith(turnBased: true)),
+          title: tr('Samtidig'),
+          subtitle: tr(
+            'I spiller nu, på samme tid – fx når I sidder sammen eller ringer. Du sender et link.',
+          ),
+          selected: !_s.turnBased,
+          onTap: () => setState(() => _s = _s.copyWith(turnBased: false)),
         ),
       ],
     ),
@@ -141,21 +161,47 @@ class _NewGameScreenState extends State<NewGameScreen> {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (friends == null || friends.isEmpty)
-            Text(
-              _friendsFailed
-                  ? tr(
-                      'Vennelisten kunne ikke hentes. Du kan stadig starte og sende et link.',
-                    )
-                  : tr(
-                      'Du får et link, du kan sende. Når I har spillet sammen, står de her.',
-                    ),
-              style: note,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _friendsFailed
+                    ? tr(
+                        'Vennelisten kunne ikke hentes. Du kan stadig starte og sende et link.',
+                      )
+                    : tr(
+                        'Du får et link, du kan sende til dem. Når I har spillet sammen, står de her.',
+                      ),
+                style: note,
+              ),
             )
           else ...[
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                FilterChip(
+                  avatar: Icon(
+                    Icons.add_link_rounded,
+                    size: 20,
+                    color: _shareLink ? Kort.paper : Kort.ink,
+                  ),
+                  showCheckmark: false,
+                  label: Text(tr('Ny – send link')),
+                  selected: _shareLink,
+                  onSelected: (on) => setState(() => _shareLink = on),
+                  labelStyle: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: _shareLink ? Kort.paper : Kort.ink,
+                  ),
+                  selectedColor: Kort.ink,
+                  backgroundColor: Colors.white.withValues(alpha: 0.7),
+                  side: BorderSide(color: Kort.ink.withValues(alpha: 0.3)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                ),
                 for (final f in friends)
                   FilterChip(
                     label: Text(f.name),
@@ -180,13 +226,17 @@ class _NewGameScreenState extends State<NewGameScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            Text(
-              _picked.isEmpty
-                  ? tr('Vælg nogen, eller start og send et link.')
-                  : tr(
-                      'Spillet kommer på deres liste. Du kan også sende et link til andre.',
-                    ),
-              style: note,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                [
+                  if (_picked.isNotEmpty)
+                    tr('Spillet dukker op på deres liste i appen.'),
+                  if (_shareLink || _picked.isEmpty)
+                    tr('Du får et link, du kan sende til nye.'),
+                ].join(' '),
+                style: note,
+              ),
             ),
           ],
         ],
@@ -217,7 +267,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                       label: switch (m) {
                         NewGameMode.solo => tr('Alene'),
                         NewGameMode.friends => tr('Med venner'),
-                        NewGameMode.random => tr('Tilfældige'),
+                        NewGameMode.random => tr('Andre spillere'),
                       },
                       selected: _mode == m,
                       onTap: () => _setMode(m),
@@ -228,15 +278,18 @@ class _NewGameScreenState extends State<NewGameScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(switch (_mode) {
-            NewGameMode.solo => tr('Spil i dit eget tempo.'),
-            NewGameMode.friends => tr(
-              'Med familie og venner – samtidig eller på skift.',
-            ),
-            NewGameMode.random => tr(
-              'Mod andre, der spiller lige nu – 5 runder à 90 sekunder.',
-            ),
-          }, style: TextStyle(color: Kort.inkSoft, fontSize: 15)),
+          Semantics(
+            liveRegion: true,
+            child: Text(switch (_mode) {
+              NewGameMode.solo => tr('Spil i dit eget tempo.'),
+              NewGameMode.friends => tr(
+                'Med familie og venner – på skift eller samtidig.',
+              ),
+              NewGameMode.random => tr(
+                'Mod nogen, du ikke kender, der spiller lige nu – 5 runder à 90 sekunder.',
+              ),
+            }, style: TextStyle(color: Kort.inkSoft, fontSize: 15)),
+          ),
         ],
       ),
     );
@@ -250,13 +303,18 @@ class _NewGameScreenState extends State<NewGameScreen> {
           if (_random)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                _movedToDk
-                    ? tr(
-                        'Tilfældige spiller kun i de faste områder, så Danmark er valgt.',
-                      )
-                    : tr('Tilfældige spiller kun i de faste områder.'),
-                style: TextStyle(color: Kort.inkSoft, fontSize: 15),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _movedToDk
+                      ? tr(
+                          'Mod andre spillere kan man kun bruge de faste områder, så Danmark er valgt.',
+                        )
+                      : tr(
+                          'Mod andre spillere kan man kun bruge de faste områder.',
+                        ),
+                  style: TextStyle(color: Kort.inkSoft, fontSize: 15),
+                ),
               ),
             ),
           RegionChooser(
@@ -270,7 +328,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
     final howLong = _random
         ? null
         : _Section(
-            title: _turn ? tr('Hvor mange runder?') : tr('Hvor længe?'),
+            title: tr('Hvor længe?'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -291,7 +349,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                   _Segmented<int>(
                     values: const [0, 30, 60, 90, 120],
                     selected: _s.seconds,
-                    label: (v) => v == 0 ? tr('Fri tid') : '$v s',
+                    label: (v) => v == 0 ? tr('Uden ur') : '$v s',
                     onSelected: (v) =>
                         setState(() => _s = _s.copyWith(seconds: v)),
                   ),
@@ -318,43 +376,46 @@ class _NewGameScreenState extends State<NewGameScreen> {
         child: LayoutBuilder(
           builder: (context, box) {
             final wide = box.maxWidth >= 720;
-            // Bred skærm: hvem til venstre, hvor og hvor længe til højre.
-            final content = wide
-                ? Row(
+            Widget scroll(List<Widget> children) => ScrollHint(
+              builder: (sc) => ListView(
+                controller: sc,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 72),
+                children: children,
+              ),
+            );
+            if (wide) {
+              // Bred skærm: hvem og hvordan til venstre; hvem der skal med,
+              // hvor og hvor længe til højre – med hver sin scroll.
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Expanded(child: scroll([who, ?how])),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [who, ?how, ?joins],
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [where, ?howLong],
+                          children: [
+                            Expanded(child: scroll([?joins, where, ?howLong])),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                              child: start,
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [who, ?how, ?joins, where, ?howLong],
-                  );
+                  ),
+                ),
+              );
+            }
             return Center(
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 1000 : 560),
+                constraints: const BoxConstraints(maxWidth: 560),
                 child: Column(
                   children: [
                     Expanded(
-                      child: ScrollHint(
-                        builder: (sc) => ListView(
-                          controller: sc,
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                          children: [content],
-                        ),
-                      ),
+                      child: scroll([who, ?how, ?joins, where, ?howLong]),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -515,11 +576,10 @@ class RegionChooser extends StatelessWidget {
                 : AreaSelection.summary(areas),
             subtitle: areas.isEmpty
                 ? tr('Vælg kommuner eller postnumre')
-                : s.custom
-                ? tr('Tryk for at ændre')
                 : areas.map((a) => a.name).join(', '),
             selected: s.custom,
-            trailing: const PinIcon(size: 30),
+            hint: s.custom ? tr('Tryk for at ændre') : null,
+            trailing: s.custom ? const _ChangeLabel() : const PinIcon(size: 30),
             onTap: () {
               if (s.custom || areas.isEmpty) {
                 _pickAreas(context);
@@ -534,16 +594,18 @@ class RegionChooser extends StatelessWidget {
             subtitle: s.place == null
                 ? tr('Søg en by eller et sted i verden')
                 : [
-                    tr('{km} km omkring', {'km': s.place!.km}),
                     if (s.place!.country.isNotEmpty) s.place!.country,
-                    if (s.point) tr('tryk for at ændre'),
+                    tr('{km} km omkring', {'km': s.place!.km}),
                   ].join(' – '),
             selected: s.point,
-            trailing: const Icon(
-              Icons.travel_explore_rounded,
-              size: 30,
-              color: Kort.pin,
-            ),
+            hint: s.point ? tr('Tryk for at ændre') : null,
+            trailing: s.point
+                ? const _ChangeLabel()
+                : const Icon(
+                    Icons.travel_explore_rounded,
+                    size: 30,
+                    color: Kort.pin,
+                  ),
             onTap: () {
               if (s.point || s.place == null) {
                 _pickPlace(context);
@@ -628,6 +690,30 @@ class _WhoCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Skift" på et valgt område-kort, så man kan se, at et tryk ændrer det.
+class _ChangeLabel extends StatelessWidget {
+  const _ChangeLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        border: Border.all(color: Kort.paper, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        tr('Skift'),
+        style: const TextStyle(
+          color: Kort.paper,
+          fontWeight: FontWeight.w700,
+          fontSize: 15,
         ),
       ),
     );

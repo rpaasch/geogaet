@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'theme.dart';
 
 /// Viser tydeligt, at der er mere at se: en blød fade nederst og en lille
@@ -64,7 +65,7 @@ class _ScrollHintState extends State<ScrollHint> {
                 opacity: _more ? 1 : 0,
                 duration: const Duration(milliseconds: 200),
                 child: Container(
-                  height: 56,
+                  height: 64,
                   alignment: Alignment.bottomCenter,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -73,26 +74,47 @@ class _ScrollHintState extends State<ScrollHint> {
                       colors: [Kort.paper.withValues(alpha: 0), Kort.paper],
                     ),
                   ),
-                  child: GestureDetector(
-                    onTap: () => _ctrl.animateTo(
-                      _ctrl.position.maxScrollExtent,
-                      duration: const Duration(milliseconds: 350),
-                      curve: Curves.easeOut,
-                    ),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 4),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
+                  child: Semantics(
+                    button: true,
+                    label: tr('Rul ned'),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _ctrl.animateTo(
+                        _ctrl.position.maxScrollExtent,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOut,
                       ),
-                      decoration: BoxDecoration(
-                        color: Kort.ink,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: Colors.white,
-                        size: 22,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.bottomCenter,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+                          decoration: BoxDecoration(
+                            color: Kort.ink,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: ExcludeSemantics(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tr('Mere'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

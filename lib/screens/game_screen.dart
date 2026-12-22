@@ -297,10 +297,8 @@ class _Lobby extends StatelessWidget {
                     onPressed: () => Invite.share(
                       btn,
                       client.code ?? '',
-                      about: tr('{region} · {n} runder', {
-                        'region': client.regionName,
-                        'n': client.rounds,
-                      }),
+                      region: client.regionName,
+                      rounds: client.rounds,
                     ),
                     icon: const Icon(Icons.ios_share_rounded),
                     label: Text(tr('Send invitation')),

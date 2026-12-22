@@ -34,56 +34,180 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
     _ => tr('Et helt land eller mere'),
   };
 
-  /// Tjek, at der er Street View nok, før stedet vælges.
+  /// Fundne Street View-steder pr. sted og radius (højst 3). null = ukendt.
+  final Map<String, int?> _coverage = {};
+  final Map<String, Future<int?>> _pending = {};
+  List<Place> _recent = [];
+
+  static String _key(Place p) => '${p.lat},${p.lng},${p.km}';
+
+  /// Tjekker dækningen i baggrunden (kun én gang pr. sted og radius).
+  Future<int?> _check(Place p) {
+    final k = _key(p);
+    if (_coverage.containsKey(k)) return Future.value(_coverage[k]);
+    return _pending[k] ??= PlaceSearch.coverage(p).then((n) {
+      _pending.remove(k);
+      if (mounted) setState(() => _coverage[k] = n);
+      return n;
+    });
+  }
+
+  Place? _bigger(Place p) {
+    final k = Place.radiusChoices.where((k) => k > p.km).firstOrNull;
+    return k == null ? null : p.withKm(k);
+  }
+
+  static Future<List<Place>> _readRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      return (jsonDecode(prefs.getString('recent_places') ?? '[]') as List)
+          .cast<Map<String, dynamic>>()
+          .map(Place.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _remember(Place p) async {
+    final list = [
+      p,
+      ..._recent.where((r) => r.name != p.name || r.detail != p.detail),
+    ].take(5).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'recent_places',
+      jsonEncode(list.map((r) => r.toJson()).toList()),
+    );
+  }
+
+  /// "Vælg stedet": tjek, at der er vejbilleder nok, og gå tilbage.
   Future<void> _confirm() async {
-    var p = _place!;
+    final p = _place!;
     setState(() => _checking = true);
-    final found = await PlaceSearch.coverage(p);
+    final found = await _check(p);
     if (!mounted) return;
     setState(() => _checking = false);
     if (found == null || found >= 3) {
-      Navigator.pop(context, p);
+      await _remember(p);
+      if (mounted) Navigator.pop(context, p);
       return;
     }
-    final bigger = Place.radiusChoices.where((k) => k > p.km).firstOrNull;
+    final bigger = _bigger(p);
     final choice = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Mascot(size: 80),
-        title: Text(tr('Her er for få billeder')),
+        icon: const Center(
+          child: SizedBox.square(dimension: 84, child: Mascot(size: 84)),
+        ),
+        title: Text(tr('Her er for få vejbilleder')),
         content: Text(
           bigger == null
               ? tr(
-                  'Plonk fandt næsten ingen Street View-billeder her. Prøv et andet sted.',
+                  'Plonk har traltet rundt omkring {name} og fandt næsten ingen vejbilleder. Prøv et andet sted.',
+                  {'name': p.name},
                 )
               : tr(
-                  'Plonk fandt kun få Street View-billeder inden for {km} km. Prøv et større område.',
-                  {'km': p.km},
+                  'Plonk har traltet rundt omkring {name} og fandt kun få vejbilleder inden for {km} km. Prøv et større område.',
+                  {'name': p.name, 'km': p.km},
                 ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Tilbage')),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (bigger != null) ...[
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                  ),
+                  child: Text(tr('Prøv {km} km', {'km': bigger.km})),
+                ),
+                const SizedBox(height: 8),
+              ],
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                ),
+                child: Text(tr('Vælg et andet sted')),
+              ),
+            ],
           ),
-          if (bigger != null)
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(tr('Prøv {km} km', {'km': bigger})),
-            ),
         ],
       ),
     );
-    if (choice == true && bigger != null && mounted) {
-      _setKm(bigger);
+    if (!mounted) return;
+    if (choice == true && bigger != null) {
+      _setKm(bigger.km);
       await _confirm();
+    } else if (choice == false) {
+      setState(() => _place = null);
+      _focus.requestFocus();
     }
+  }
+
+  /// Status under størrelsesvalget: kigger, masser af billeder, eller for få.
+  Widget _coverageStatus(Place p) {
+    final k = _key(p);
+    final known = _coverage.containsKey(k);
+    final n = _coverage[k];
+    final bigger = _bigger(p);
+    Widget line(IconData icon, Color color, String text, {Widget? action}) =>
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: const TextStyle(color: Kort.ink, fontSize: 15),
+                ),
+              ),
+              ?action,
+            ],
+          ),
+        );
+    if (!known) {
+      return line(
+        Icons.travel_explore_rounded,
+        Kort.inkSoft,
+        tr('Plonk kigger efter vejbilleder …'),
+      );
+    }
+    if (n == null || n >= 3) {
+      return line(
+        Icons.check_circle_rounded,
+        const Color(0xFF2E7D4F),
+        n == null
+            ? tr('Plonk kunne ikke tjekke billederne – vi prøver alligevel.')
+            : tr('Plonk fandt masser af vejbilleder her.'),
+      );
+    }
+    return line(
+      Icons.warning_amber_rounded,
+      const Color(0xFFB5321F),
+      tr('For få vejbilleder her.'),
+      action: bigger == null
+          ? null
+          : TextButton(
+              onPressed: () => _setKm(bigger.km),
+              child: Text(tr('Prøv {km} km', {'km': bigger.km})),
+            ),
+    );
   }
 
   @override
   void initState() {
     super.initState();
     if (_place == null) _focus.requestFocus();
+    if (_place != null) _check(_place!);
+    _readRecent().then((r) {
+      if (mounted) setState(() => _recent = r);
+    });
   }
 
   @override
@@ -140,11 +264,13 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
       _error = null;
     });
     _moveMap();
+    _check(p);
   }
 
   void _setKm(int km) {
     setState(() => _place = _place!.withKm(km));
     _moveMap();
+    _check(_place!);
   }
 
   /// Zoom, så hele cirklen kan ses på kortet (ca. 200 px i diameter).
@@ -212,50 +338,54 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
     ),
   );
 
+  Widget _placeTile(Place p, {required VoidCallback onTap}) => InkWell(
+    borderRadius: BorderRadius.circular(12),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.place_outlined, color: Kort.pin),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: Kort.ink,
+                  ),
+                ),
+                if (p.detail.isNotEmpty)
+                  Text(
+                    p.detail,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Kort.inkSoft, fontSize: 14),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _resultList() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (_error != null)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Text(_error!, style: TextStyle(color: Kort.inkSoft)),
-        ),
-      for (final p in _results)
-        InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _choose(p),
+        Semantics(
+          liveRegion: true,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            child: Row(
-              children: [
-                const Icon(Icons.place_outlined, color: Kort.pin),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.name,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: Kort.ink,
-                        ),
-                      ),
-                      if (p.detail.isNotEmpty)
-                        Text(
-                          p.detail,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Kort.inkSoft, fontSize: 14),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(_error!, style: TextStyle(color: Kort.inkSoft)),
           ),
         ),
+      for (final p in _results) _placeTile(p, onTap: () => _choose(p)),
     ],
   );
 
@@ -372,27 +502,68 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          tr('{size} – {km} km fra {name}. Jo mindre område, jo sværere.', {
-            'size': _sizeName(p.km),
-            'km': p.km,
-            'name': p.name,
-          }),
+          tr(
+            '{size} – billederne findes inden for {km} km fra {name}. Jo mindre område, jo sværere.',
+            {'size': _sizeName(p.km), 'km': p.km, 'name': p.name},
+          ),
           style: TextStyle(color: Kort.inkSoft, fontSize: 15),
         ),
+        const SizedBox(height: 4),
+        Text(
+          tr('Pointene tilpasses området, så det er fair.'),
+          style: TextStyle(color: Kort.inkSoft, fontSize: 15),
+        ),
+        const SizedBox(height: 12),
+        _coverageStatus(p),
       ],
     );
   }
 
+  void _try(String q) {
+    _query.text = q;
+    _query.selection = TextSelection.collapsed(offset: q.length);
+    _onChanged(q);
+    _debounce?.cancel();
+    _search(q);
+  }
+
   Widget _empty() => Padding(
-    padding: const EdgeInsets.only(top: 40),
+    padding: const EdgeInsets.only(top: 16),
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Mascot(size: 110),
-        const SizedBox(height: 12),
+        if (_recent.isNotEmpty) ...[
+          _Heading(tr('Senest')),
+          const SizedBox(height: 6),
+          for (final p in _recent) _placeTile(p, onTap: () => _choose(p)),
+          const SizedBox(height: 20),
+        ],
+        const Center(child: Mascot(size: 100)),
+        const SizedBox(height: 10),
         Text(
-          tr('Skriv fx Waterloo, Kyoto eller Skagen.'),
+          tr('Skriv en by eller et sted – eller prøv et af disse:'),
           textAlign: TextAlign.center,
           style: TextStyle(color: Kort.inkSoft, fontSize: 16),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final q in const ['Waterloo', 'Kyoto', 'Skagen', 'Rom'])
+              ActionChip(
+                label: Text(q),
+                onPressed: () => _try(q),
+                labelStyle: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: Kort.ink,
+                ),
+                backgroundColor: Colors.white.withValues(alpha: 0.8),
+                side: BorderSide(color: Kort.ink.withValues(alpha: 0.3)),
+              ),
+          ],
         ),
       ],
     ),

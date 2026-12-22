@@ -133,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Gendan profil')),
+        title: Text(tr('Hent profil fra anden telefon')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,7 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       color: Kort.ink,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Dig'))),
+      appBar: AppBar(title: Text(tr('Din profil'))),
       body: SafeArea(
         top: false,
         child: Center(
@@ -266,7 +266,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy || _name.isEmpty ? null : _showRecovery,
                   icon: const Icon(Icons.key_rounded),
-                  label: Text(tr('Vis gendannelseskode')),
+                  label: Text(tr('Vis kode til ny telefon')),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
@@ -280,11 +280,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 const SizedBox(height: 8),
-                TextButton.icon(
+                const SizedBox(height: 14),
+                Text(
+                  tr('Har du en kode fra en anden telefon?'),
+                  style: TextStyle(color: Kort.inkSoft, fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                OutlinedButton.icon(
                   onPressed: _busy ? null : _restore,
                   icon: const Icon(Icons.restore_rounded),
-                  label: Text(tr('Gendan profil')),
-                  style: TextButton.styleFrom(
+                  label: Text(tr('Hent profil fra anden telefon')),
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
                 ),

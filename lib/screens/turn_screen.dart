@@ -382,12 +382,9 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
               onPressed: () => Invite.share(
                 btn,
                 widget.ref.code,
-                about: _state == null
-                    ? ''
-                    : tr('{region} · {n} runder', {
-                        'region': _state!.regionName,
-                        'n': _state!.rounds,
-                      }),
+                region: _state?.regionName ?? '',
+                rounds: _state?.rounds ?? 0,
+                turnBased: true,
               ),
               icon: const Icon(Icons.ios_share_rounded),
               label: Text(tr('Send invitation')),

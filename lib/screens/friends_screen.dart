@@ -117,14 +117,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.person_remove_outlined, color: Kort.pin),
+                      const Icon(
+                        Icons.person_remove_outlined,
+                        color: Color(0xFFB5321F),
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         tr('Fjern'),
                         style: const TextStyle(
-                          color: Kort.pin,
+                          color: Color(0xFFB5321F),
                           fontWeight: FontWeight.w700,
-                          fontSize: 16,
+                          fontSize: 17,
                         ),
                       ),
                     ],
@@ -136,13 +139,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Kort.pin,
+                      border: Border.all(color: Kort.ink, width: 1.5),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       tr('Spil på skift'),
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: Kort.ink,
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                       ),

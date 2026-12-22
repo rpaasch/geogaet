@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Du er inviteret til Plonkadonk</title>
-<meta property="og:title" content="Spil Plonkadonk med mig!">
-<meta property="og:description" content="Hvor i verden står du? Tryk for at være med – koden er {{KODE}}.">
+<meta property="og:title" content="{{OG_TITLE}}">
+<meta property="og:description" content="{{OG_DESC}}">
 <meta property="og:image" content="https://plonkadonk.netdot.dk/img/plonk.png">
 <meta name="theme-color" content="#EEF0E6">
 <link rel="icon" href="/img/plonk.png">
@@ -28,6 +28,8 @@ p{margin:0;color:var(--ink-soft)}
 h2{margin:36px 0 6px;font-size:20px;font-weight:600}
 .steps{margin:6px 0 0;padding:0;list-style:none;color:var(--ink-soft);font-size:16px}
 .note{margin-top:12px;font-size:15px}
+details{margin-top:30px;color:var(--ink-soft);font-size:16px}
+summary{cursor:pointer;font-weight:600;color:var(--ink);padding:8px 0}
 .game{margin:18px auto 0;padding:14px 18px;background:var(--card);border:2px solid var(--ink);border-radius:16px;max-width:340px}
 .game b{display:block;font-size:24px;font-weight:800;line-height:1.2}
 .game span{color:var(--ink-soft);font-size:16px}
@@ -42,21 +44,26 @@ h2{margin:36px 0 6px;font-size:20px;font-weight:600}
   <p id="who">Spil Plonkadonk – kig dig omkring i Street View og gæt, hvor du står.</p>
   <div class="game" id="game" hidden></div>
 
-  <div class="code" aria-label="Spilkode {{KODE}}" id="code"></div>
+  <a class="btn" id="get" data-store href="/iphone">Hent Plonkadonk – gratis</a>
+  <p class="note">Når appen er hentet: åbn den og tryk “Jeg er inviteret”. Så står spillet klar.</p>
+  <p class="note" id="note" hidden>Invitationen er kopieret, så appen kan finde den.</p>
 
-  <a class="btn" href="plonkadonk://kode/{{KODE}}">Åbn i Plonkadonk</a>
+  <a class="btn ghost" href="plonkadonk://kode/{{KODE}}">Jeg har appen – åbn spillet</a>
 
-  <h2>Har du ikke appen?</h2>
-  <ol class="steps">
-    <li>Hent den herunder – koden bliver kopieret med det samme.</li>
-    <li>Åbn appen og tryk “Har en kode”. Så står koden klar.</li>
-  </ol>
-  <a class="btn ghost" data-store href="/android">Hent til Android</a>
-  <a class="btn ghost" data-store href="/iphone">Hent til iPhone</a>
-  <p class="note" id="note" hidden>Koden er kopieret.</p>
+  <details>
+    <summary>Andre telefoner og koden</summary>
+    <a class="btn ghost" data-store href="/android">Hent til Android</a>
+    <a class="btn ghost" data-store href="/iphone">Hent til iPhone</a>
+    <p class="note">Spillets kode:</p>
+    <div class="code" aria-label="Spilkode {{KODE}}" id="code"></div>
+  </details>
 </main>
 <script>
   var code = "{{KODE}}";
+  // Den store knap peger på den rigtige butik for telefonen.
+  var android = /android/i.test(navigator.userAgent);
+  var get = document.getElementById("get");
+  get.href = android ? "/android" : "/iphone";
   var box = document.getElementById("code");
   code.split("").forEach(function (ch) {
     var s = document.createElement("span"); s.textContent = ch; box.appendChild(s);
@@ -66,7 +73,7 @@ h2{margin:36px 0 6px;font-size:20px;font-weight:600}
     if (!g || g.error) return;
     var who = document.getElementById("who");
     var kind = g.kind === "turn" ? "et spil på skift" : "et spil";
-    who.textContent = g.host ? g.host + " inviterer dig til " + kind + "." : "Du er inviteret til " + kind + ".";
+    who.textContent = (g.host ? g.host + " udfordrer dig til " + kind : "Du er inviteret til " + kind) + ". Du ser et billede fra et sted i verden og gætter, hvor det er.";
     var parts = [g.rounds + " runder"];
     if (g.kind === "turn") parts.push("spil når det passer dig");
     else parts.push(g.seconds ? g.seconds + " sek. pr. runde" : "ingen tidsgrænse");
