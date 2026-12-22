@@ -1,0 +1,32 @@
+name: TestFlight-feedback
+
+# Henter feedback fra TestFlight og lægger den op KRYPTERET (age), så kun
+# nøglens ejer kan læse den – repoet er offentligt. Startes manuelt.
+on:
+  workflow_dispatch:
+
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      # Offentlig nøgle – den hemmelige del ligger ikke på GitHub.
+      AGE_RECIPIENT: age1tthzzuplw5nzcp77c22jgepzdk7cwr2jtqzjlxrewj8cc8j2fpqqm7nqe4
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install pyjwt[crypto] requests
+      - run: sudo apt-get install -y age >/dev/null
+      # Loggen viser kun antal – aldrig indholdet.
+      - run: python ops/testflight_feedback.py
+      - name: Kryptér
+        run: |
+          tar czf - feedback | age -r "$AGE_RECIPIENT" -o feedback.tar.gz.age
+          rm -rf feedback
+      - uses: actions/upload-artifact@v5
+        with:
+          name: feedback-krypteret
+          path: feedback.tar.gz.age
+          retention-days: 3
