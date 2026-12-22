@@ -13,6 +13,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../areas.dart';
 import '../auth.dart';
@@ -21,6 +22,7 @@ import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
 import '../turns.dart';
+import '../update_check.dart';
 import '../dialogs.dart';
 import '../friends.dart';
 import '../game_settings.dart';
@@ -55,11 +57,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Profile? _profile;
   StreamSubscription<Uri>? _links;
 
+  /// En nyere version, der kan hentes (vises som en lille linje).
+  UpdateInfo? _update;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadTurns();
+    _checkUpdate();
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
       // Login-linket fra mailen.
@@ -114,7 +120,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadTurns();
+    if (state == AppLifecycleState.resumed) {
+      _loadTurns();
+      _checkUpdate();
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    final u = await UpdateCheck.check();
+    if (mounted && u?.version != _update?.version) setState(() => _update = u);
+  }
+
+  Future<void> _getUpdate() async {
+    final u = _update;
+    if (u == null) return;
+    await launchUrl(u.url, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _dismissUpdate() async {
+    final u = _update;
+    if (u == null) return;
+    setState(() => _update = null);
+    await UpdateCheck.dismiss(u.version);
   }
 
   /// Åbnet fra login-mailen: log ind og gå tilbage til forsiden.
@@ -515,6 +542,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     List<Widget> games(int max) {
       final shown = _allGames ? _turns.length : max;
       return [
+        if (_update != null) ...[
+          _UpdateNote(
+            version: _update!.version,
+            onGet: _getUpdate,
+            onDismiss: _dismissUpdate,
+          ),
+          const SizedBox(height: 14),
+        ],
         if (_turns.isNotEmpty) ...[
           _Heading(tr('Dine spil')),
           const SizedBox(height: 10),
@@ -906,6 +941,64 @@ class _WideHome extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Diskret linje om en ny version: tekst, "Hent" og et kryds.
+class _UpdateNote extends StatelessWidget {
+  const _UpdateNote({
+    required this.version,
+    required this.onGet,
+    required this.onDismiss,
+  });
+  final String version;
+  final VoidCallback onGet;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.only(left: 14),
+        decoration: BoxDecoration(
+          color: Kort.land.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.system_update_rounded,
+              size: 20,
+              color: Kort.inkSoft,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                tr('Version {v} er klar.', {'v': version}),
+                style: const TextStyle(
+                  color: Kort.ink,
+                  fontSize: 16,
+                  height: 1.3,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: onGet,
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              child: Text(tr('Hent')),
+            ),
+            IconButton(
+              onPressed: onDismiss,
+              tooltip: tr('Skjul'),
+              icon: const Icon(Icons.close_rounded, size: 20),
+              color: Kort.inkSoft,
+            ),
+          ],
         ),
       ),
     );

@@ -1,0 +1,44 @@
+name: Versioner
+
+# Holder versions.json på udgivelsen "versioner" opdateret, så appen kan vise
+# en lille besked om en ny version. Kører efter hvert build og hver time
+# (Apples godkendelse af et iOS-build kommer først et stykke tid efter).
+on:
+  workflow_run:
+    workflows: ["Byg apps", "TestFlight – offentligt link"]
+    types: [completed]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: versioner
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install pyjwt[crypto] requests
+      - name: Hent Android-versionen fra udgivelsen "nyeste"
+        run: gh release download nyeste -p android-version.txt -R "$GITHUB_REPOSITORY" || true
+      - run: python ops/app_versions.py android-version.txt
+      - name: Læg versions.json på udgivelsen "versioner" (kun ved ændring)
+        run: |
+          mkdir -p old
+          gh release download versioner -p versions.json -D old -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          if cmp -s versions.json old/versions.json; then echo "Uændret."; exit 0; fi
+          gh release view versioner -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create versioner --prerelease --title "Versioner" \
+              --notes "Nyeste version pr. platform – læses af appen via serveren." -R "$GITHUB_REPOSITORY"
+          gh release upload versioner versions.json --clobber -R "$GITHUB_REPOSITORY"

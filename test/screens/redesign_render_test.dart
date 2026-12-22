@@ -36,6 +36,8 @@ void main() {
 
   // Mindste radius med vejbilleder nok i testdataene.
   var coverage = 30;
+  // Version, serveren melder som nyeste (null: ingen ny).
+  String? newVersion;
   final server = MockClient((req) async {
     final path = req.url.path;
     Object body = {};
@@ -66,6 +68,15 @@ void main() {
         'games': [],
         'stats': {'games': 12, 'wins': 6, 'points': 151230},
       };
+    } else if (path == '/api/version') {
+      body = newVersion == null
+          ? {}
+          : {
+              'ios': {
+                'version': newVersion,
+                'url': 'https://plonkadonk.netdot.dk/iphone',
+              },
+            };
     } else if (path == '/api/auth/start') {
       body = {'ok': true};
     } else if (path == '/api/places/check') {
@@ -178,6 +189,20 @@ void main() {
     run('forside', (tester) async {
       await setup(tester);
       await shot(tester, '01_forside');
+    });
+
+    run('ny version', (tester) async {
+      newVersion = '9.0.0';
+      addTearDown(() => newVersion = null);
+      await setup(tester);
+      await settle(tester);
+      expect(find.text('Version 9.0.0 er klar.'), findsOneWidget);
+      await shot(tester, '18_ny_version');
+      await tester.tap(find.byTooltip('Skjul'));
+      await settle(tester);
+      expect(find.text('Version 9.0.0 er klar.'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('update_dismissed'), '9.0.0');
     });
 
     run('nyt spil', (tester) async {

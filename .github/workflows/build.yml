@@ -66,6 +66,11 @@ jobs:
 
       - run: mv build/app/outputs/flutter-apk/app-release.apk plonkadonk.apk
 
+      - name: Skriv versionen (læses af workflowet "Versioner")
+        run: |
+          sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml > android-version.txt
+          cat android-version.txt
+
       - uses: actions/upload-artifact@v5
         with:
           name: plonkadonk-android
@@ -81,7 +86,9 @@ jobs:
           body: |
             Automatisk build af `${{ github.sha }}`.
             Android: hent `plonkadonk.apk` på telefonen og installér den.
-          files: plonkadonk.apk
+          files: |
+            plonkadonk.apk
+            android-version.txt
 
   android-play:
     name: Android-test (${{ matrix.leg }})

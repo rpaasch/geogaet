@@ -566,6 +566,29 @@ async function createRoom(env: Env, cfg: Omit<RoomConfig, "code">): Promise<stri
 
 // ---------------------------------------------------------------- Worker
 
+const VERSIONS_URL = "https://github.com/rpaasch/geogaet/releases/download/versioner/versions.json";
+
+/** Nyeste udgivne version pr. platform, med link til, hvor den hentes. */
+async function latestVersions(): Promise<Record<string, { version: string; url: string }>> {
+  const links: Record<string, string> = {
+    ios: "https://plonkadonk.netdot.dk/iphone",
+    android: "https://plonkadonk.netdot.dk/android",
+  };
+  try {
+    const res = await fetch(VERSIONS_URL, { cf: { cacheTtl: 600, cacheEverything: true } });
+    if (!res.ok) return {};
+    const data = (await res.json()) as Record<string, unknown>;
+    const out: Record<string, { version: string; url: string }> = {};
+    for (const [platform, url] of Object.entries(links)) {
+      const v = data[platform];
+      if (typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v)) out[platform] = { version: v, url };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -625,6 +648,17 @@ export default {
         "https://github.com/rpaasch/geogaet/releases/download/nyeste/plonkadonk.apk",
         302,
       );
+    }
+    // Nyeste version pr. platform – appen viser en lille besked, når der er en nyere.
+    // Tallene skrives af GitHub-workflowet "Versioner" (iOS: først når Apple har godkendt).
+    if (url.pathname === "/api/version") {
+      return new Response(JSON.stringify(await latestVersions()), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=600",
+          "access-control-allow-origin": "*",
+        },
+      });
     }
     if (url.pathname === "/" || url.pathname === "/health") {
       return json({ ok: true, app: "geogaet", regions: Object.keys(REGIONS) });
