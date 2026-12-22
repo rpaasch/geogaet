@@ -27,6 +27,72 @@ interface Region {
   radius: number; // meter – hvor langt fra det tilfældige punkt der må søges efter panorama
   scaleKm: number; // pointskala: 5000 * e^(-afstand/scaleKm)
   areas?: LoadedArea[]; // kun for egne områder (kommuner/postnumre)
+  circle?: Circle; // kun for "hvor som helst": en cirkel om et valgt sted
+}
+
+// ---------------------------------------------------------------- hvor som helst (et sted + en radius)
+
+interface Circle {
+  lat: number;
+  lng: number;
+  km: number; // radius
+}
+
+const CIRCLE_KM = [1, 3, 10, 30, 100, 300];
+
+/** Et tilfældigt punkt jævnt fordelt i cirklen. */
+function pickInCircle(c: Circle): { lat: number; lng: number; radius: number } {
+  const d = c.km * Math.sqrt(Math.random());
+  const a = Math.random() * 2 * Math.PI;
+  const lat = c.lat + (d / 111.32) * Math.cos(a);
+  const lng = c.lng + (d / (111.32 * Math.max(0.05, Math.cos((c.lat * Math.PI) / 180)))) * Math.sin(a);
+  // Søgeradius efter cirklens størrelse: 150 m i en lille by, op til 20 km i en stor cirkel.
+  const radius = Math.round(Math.min(20000, Math.max(150, c.km * 100)));
+  return { lat, lng, radius };
+}
+
+function circleBbox(c: Circle): [number, number, number, number] {
+  const dLat = c.km / 111.32;
+  const dLng = c.km / (111.32 * Math.max(0.05, Math.cos((c.lat * Math.PI) / 180)));
+  return [c.lng - dLng, Math.max(-85, c.lat - dLat), c.lng + dLng, Math.min(85, c.lat + dLat)];
+}
+
+/** Stedsøgning til "hvor som helst" (OpenStreetMap Nominatim). */
+async function searchPlaces(q: string, lang: string): Promise<unknown[]> {
+  const url =
+    "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=0" +
+    `&accept-language=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, {
+    headers: { "user-agent": "Plonkadonk/1.0 (+https://plonkadonk.netdot.dk)" },
+    cf: { cacheTtl: 86400, cacheEverything: true },
+  });
+  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+  const rows = (await res.json()) as {
+    name?: string;
+    display_name: string;
+    lat: string;
+    lon: string;
+    boundingbox?: string[];
+  }[];
+  const seen = new Set<string>();
+  const out = [];
+  for (const r of rows) {
+    const parts = r.display_name.split(", ");
+    const name = r.name || parts[0];
+    const detail = parts.slice(1).join(", ");
+    const key = `${name}|${detail}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Foreslået radius ud fra stedets størrelse.
+    let km = 3;
+    if (r.boundingbox) {
+      const [s1, n1, w1, e1] = r.boundingbox.map(Number);
+      const diag = distanceKm(s1, w1, n1, e1);
+      km = CIRCLE_KM.find((k) => k * 2 >= diag * 0.8) ?? 300;
+    }
+    out.push({ name, detail, lat: Number(r.lat), lng: Number(r.lon), km });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- egne områder (kommuner og postnumre)
@@ -309,6 +375,8 @@ async function tryLocation(region: Region, key: string): Promise<Location | null
     const pick = pickInAreas(region.areas);
     if (!pick) return null;
     ({ lat, lng, radius } = pick);
+  } else if (region.circle) {
+    ({ lat, lng, radius } = pickInCircle(region.circle));
   } else {
     [lat, lng] = pickPoint(region);
     radius = region.radius;
@@ -331,6 +399,8 @@ async function tryLocation(region: Region, key: string): Promise<Location | null
     if (region.areas && !region.areas.some((a) => insideArea(data.location!.lng, data.location!.lat, a))) {
       return null;
     }
+    const c = region.circle;
+    if (c && distanceKm(c.lat, c.lng, data.location.lat, data.location.lng) > c.km) return null;
     return { panoId: data.pano_id, lat: data.location.lat, lng: data.location.lng };
   } catch {
     return null;
@@ -410,7 +480,13 @@ type GameConfig = Omit<RoomConfig, "code" | "quick" | "expected">;
 
 /// Læser region, områder, runder og tid fra en forespørgsel.
 async function buildGameConfig(raw: unknown): Promise<GameConfig | { error: string }> {
-  const body = (raw ?? {}) as { region?: string; areas?: unknown; rounds?: number; seconds?: number };
+  const body = (raw ?? {}) as {
+    region?: string;
+    areas?: unknown;
+    place?: { name?: unknown; lat?: unknown; lng?: unknown; km?: unknown };
+    rounds?: number;
+    seconds?: number;
+  };
   const rounds = ROUND_CHOICES.includes(body.rounds ?? -1) ? body.rounds! : DEFAULT_ROUNDS;
   const seconds = SECONDS_CHOICES.includes(body.seconds ?? -1) ? body.seconds! : DEFAULT_SECONDS;
   if (body.region === "custom") {
@@ -431,12 +507,36 @@ async function buildGameConfig(raw: unknown): Promise<GameConfig | { error: stri
       seconds,
     };
   }
+  if (body.region === "point") {
+    const p = body.place ?? {};
+    const lat = Number(p.lat);
+    const lng = Number(p.lng);
+    const km = Number(p.km);
+    const name = String(p.name ?? "").trim().slice(0, 40);
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 85 || Math.abs(lng) > 180 || !name) {
+      return { error: "Vælg et sted." };
+    }
+    if (!CIRCLE_KM.includes(km)) return { error: "Ukendt radius." };
+    const circle = { lat, lng, km };
+    return {
+      region: "point",
+      regionName: name,
+      circle,
+      scaleKm: Math.max(0.5, Math.round((km / 2.1) * 10) / 10),
+      bbox: circleBbox(circle),
+      rounds,
+      seconds,
+    };
+  }
   const region = body.region && REGIONS[body.region] ? body.region : "dk";
   return { region, regionName: REGIONS[region].name, rounds, seconds };
 }
 
 /// Slår regionen op – for egne områder hentes grænserne.
 async function resolveRegionFor(cfg: GameConfig): Promise<Region> {
+  if (cfg.region === "point" && cfg.circle) {
+    return { name: cfg.regionName, boxes: [], radius: 0, scaleKm: cfg.scaleKm ?? 5, circle: cfg.circle };
+  }
   if (cfg.region !== "custom") return REGIONS[cfg.region];
   const index = await loadIndex();
   const areas = await Promise.all(
@@ -509,6 +609,17 @@ export default {
       const room = await env.ROOM.get(env.ROOM.idFromName(code)).summary();
       if (room) return json({ code, kind: "room", ...room });
       return json({ error: "Ukendt spilkode." });
+    }
+    if (url.pathname === "/api/places") {
+      // Stedsøgning til "hvor som helst".
+      const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+      if (q.length < 2) return json([]);
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "da,en";
+      try {
+        return json(await searchPlaces(q, lang));
+      } catch {
+        return json({ error: "Stedsøgningen virker ikke lige nu. Prøv igen." }, 502);
+      }
     }
     if (url.pathname === "/api/areas") {
       // Liste over kommuner og postnumre til områdevælgeren i appen.
@@ -804,7 +915,8 @@ interface RoomConfig {
   regionName: string;
   areas?: string[]; // ved custom: id'er på kommuner/postnumre
   scaleKm?: number; // ved custom: pointskala efter områdets størrelse
-  bbox?: [number, number, number, number]; // ved custom: så appens kort kan zoome dertil
+  bbox?: [number, number, number, number]; // ved custom/point: så appens kort kan zoome dertil
+  circle?: Circle; // ved point: stedet og radius
   quick: boolean;
   expected: number;
   rounds: number;
@@ -1441,7 +1553,7 @@ export class Turn extends DurableObject<Env> {
     if (round !== this.current(g) || g.guesses[round]?.[me.id]) return this.view(token); // allerede gættet
     const loc = g.locations[round];
     const km = distanceKm(lat, lng, loc.lat, loc.lng);
-    const scale = g.cfg.region === "custom" ? (g.cfg.scaleKm ?? 5) : REGIONS[g.cfg.region].scaleKm;
+    const scale = g.cfg.scaleKm ?? REGIONS[g.cfg.region]?.scaleKm ?? 5;
     g.guesses[round][me.id] = { lat, lng, km, points: points(km, { scaleKm: scale } as Region) };
     await this.save();
     return this.view(token);

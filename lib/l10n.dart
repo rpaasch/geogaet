@@ -215,6 +215,21 @@ const _en = <String, String>{
       "No friends yet – send an invitation!",
   "Dig": "You",
   "Skift navn": "Change name",
+  "Hvor som helst": "Anywhere",
+  "Søg efter en by eller et sted i hele verden":
+      "Search for a town or place anywhere in the world",
+  "Inden for {km} km": "Within {km} km",
+  "Søg efter en by eller et sted": "Search for a town or place",
+  "Ingen steder fundet. Prøv et andet navn.":
+      "No places found. Try another name.",
+  "Hvor mange km fra {name}?": "How many km from {name}?",
+  "Street View findes ikke alle steder. Bliver der for få billeder, så vælg et større område.": "Street View is not everywhere. If there are too few images, choose a larger area.",
+  "Skriv fx Waterloo, Kyoto eller Skagen.": "Try Waterloo, Kyoto or Skagen.",
+  "Spil her": "Play here",
+  "Stedsøgningen virker ikke lige nu. Prøv igen.":
+      "Place search is not working right now. Try again.",
+  "Vælg et sted.": "Choose a place.",
+  "Ukendt radius.": "Unknown radius.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

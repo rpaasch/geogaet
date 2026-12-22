@@ -8,6 +8,7 @@ import '../version.dart';
 import '../l10n.dart';
 
 import 'package:app_links/app_links.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,7 @@ import '../theme.dart';
 import '../turns.dart';
 import '../friends.dart';
 import '../game_settings.dart';
+import '../places.dart';
 import '../scroll_hint.dart';
 import '../gift.dart';
 import 'friends_screen.dart';
@@ -28,6 +30,7 @@ import 'area_picker_screen.dart';
 import 'game_screen.dart';
 
 part 'new_game_screen.dart';
+part 'place_picker_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -230,6 +233,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         name: _name.text.trim(),
         region: _settings.region,
         areas: _settings.areas.map((a) => a.id).toList(),
+        place: _settings.place?.toRequest(),
         rounds: _settings.rounds,
         user: user,
         friends: friends,
@@ -254,6 +258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       name: name,
       regionId: s.region,
       areaIds: s.areas.map((a) => a.id).toList(),
+      place: s.place?.toRequest(),
       rounds: s.rounds,
       seconds: s.seconds,
     );

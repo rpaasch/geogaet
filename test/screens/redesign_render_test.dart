@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable, TextField;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geogaet/mascot.dart';
+import 'package:geogaet/screens/home_screen.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,6 +116,67 @@ void main() {
         await shot(tester, 'venner');
         await go(tester, 'Line');
         await shot(tester, 'venner_line');
+      }, () => fake);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('hvor som helst $label', (tester) async {
+      PlacePickerScreen.showMap = false;
+      final fake = MockClient((req) async {
+        if (req.url.path == '/api/places') {
+          return http.Response(
+            jsonEncode([
+              {
+                'name': 'Waterloo',
+                'detail': 'Brabant Wallon, Vallonien, Belgien',
+                'lat': 50.7148,
+                'lng': 4.3992,
+                'km': 3,
+              },
+              {
+                'name': 'Waterloo',
+                'detail': 'Ontario, Canada',
+                'lat': 43.4643,
+                'lng': -80.5204,
+                'km': 10,
+              },
+              {
+                'name': 'Waterloo Station',
+                'detail': 'London, England, Storbritannien',
+                'lat': 51.5031,
+                'lng': -0.1132,
+                'km': 1,
+              },
+              {
+                'name': 'Waterloo',
+                'detail': 'Iowa, USA',
+                'lat': 42.4928,
+                'lng': -92.3426,
+                'km': 10,
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      await http.runWithClient(() async {
+        await setup(tester);
+        await go(tester, 'Nyt spil');
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+        await tester.pump(const Duration(milliseconds: 300));
+        await go(tester, 'Hvor som helst');
+        await shot(tester, 'sted_tom');
+        await tester.enterText(find.byType(TextField), 'Waterloo');
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await shot(tester, 'sted_soeg');
+        await go(tester, 'Brabant Wallon, Vallonien, Belgien');
+        await shot(tester, 'sted_valgt');
+        await go(tester, 'Spil her');
+        await shot(tester, 'sted_nytspil');
       }, () => fake);
       debugDefaultTargetPlatformOverride = null;
     });

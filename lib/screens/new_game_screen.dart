@@ -20,7 +20,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
   bool get _random => _mode == NewGameMode.random;
 
   void _start() {
-    if (_random && _s.custom) {
+    if (!_s.ready) return;
+    if (_random && (_s.custom || _s.point)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -196,6 +197,16 @@ class RegionChooser extends StatelessWidget {
   final ValueChanged<GameSettings> onChanged;
   final bool allowCustom;
 
+  Future<void> _pickPlace(BuildContext context) async {
+    final picked = await Navigator.of(context).push<Place>(
+      MaterialPageRoute(
+        builder: (_) => PlacePickerScreen(initial: settings.place),
+      ),
+    );
+    if (picked == null) return;
+    onChanged(settings.copyWith(place: picked, region: 'point'));
+  }
+
   Future<void> _pickAreas(BuildContext context) async {
     final picked = await Navigator.of(context).push<List<Area>>(
       MaterialPageRoute(
@@ -256,6 +267,29 @@ class RegionChooser extends StatelessWidget {
                 _pickAreas(context);
               } else {
                 onChanged(s.copyWith(region: 'custom'));
+              }
+            },
+          ),
+          const SizedBox(height: 8),
+          _RegionCard(
+            title: s.place?.name ?? tr('Hvor som helst'),
+            subtitle: s.place == null
+                ? tr('Søg efter en by eller et sted i hele verden')
+                : [
+                    tr('Inden for {km} km', {'km': s.place!.km}),
+                    if (s.place!.country.isNotEmpty) s.place!.country,
+                  ].join(' – '),
+            selected: s.point,
+            trailing: const Icon(
+              Icons.travel_explore_rounded,
+              size: 30,
+              color: Kort.pin,
+            ),
+            onTap: () {
+              if (s.point || s.place == null) {
+                _pickPlace(context);
+              } else {
+                onChanged(s.copyWith(region: 'point'));
               }
             },
           ),
@@ -351,7 +385,7 @@ class _TurnSettingsSheetState extends State<_TurnSettingsSheet> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: FilledButton.icon(
                 onPressed: () {
-                  if (_s.custom && _s.areas.isEmpty) return;
+                  if (!_s.ready) return;
                   Navigator.pop(context, _s);
                 },
                 icon: const Icon(Icons.play_arrow_rounded, size: 26),

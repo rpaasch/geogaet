@@ -63,7 +63,11 @@ class GameClient extends ChangeNotifier {
     this.rounds = 5,
     this.seconds = 90,
     this.areaIds = const [],
+    this.place,
   });
+
+  /// Stedet og radius, når regionId er 'point' (hvor som helst).
+  final Map<String, dynamic>? place;
 
   /// Valgte kommuner/postnumre, når regionId er 'custom'.
   final List<String> areaIds;
@@ -159,6 +163,7 @@ class GameClient extends ChangeNotifier {
         body: jsonEncode({
           'region': regionId,
           if (regionId == 'custom') 'areas': areaIds,
+          if (regionId == 'point') 'place': place,
           'rounds': rounds,
           'seconds': seconds,
         }),

@@ -43,6 +43,11 @@ const regions = [
 /// Egne områder: kommuner og/eller postnumre (kortet zoomer til områdets bbox).
 const customRegion = RegionInfo('custom', 'Vælg område', 56.0, 10.8, 5.8, '📍');
 
-RegionInfo regionById(String id) => id == 'custom'
-    ? customRegion
-    : regions.firstWhere((r) => r.id == id, orElse: () => regions.first);
+/// Hvor som helst: et sted og en radius (kortet zoomer til cirklens bbox).
+const pointRegion = RegionInfo('point', 'Hvor som helst', 20.0, 0.0, 0.8, '🌍');
+
+RegionInfo regionById(String id) => switch (id) {
+  'custom' => customRegion,
+  'point' => pointRegion,
+  _ => regions.firstWhere((r) => r.id == id, orElse: () => regions.first),
+};
