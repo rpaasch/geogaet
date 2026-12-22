@@ -206,13 +206,50 @@ class _Error extends StatelessWidget {
   }
 }
 
-class _Matchmaking extends StatelessWidget {
+class _Matchmaking extends StatefulWidget {
   const _Matchmaking({required this.client});
   final GameClient client;
 
   @override
+  State<_Matchmaking> createState() => _MatchmakingState();
+}
+
+class _MatchmakingState extends State<_Matchmaking> {
+  /// Så længe venter man, før Plonk foreslår at spille alene.
+  static const patience = Duration(seconds: 45);
+  Timer? _timer;
+  bool _nobody = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait();
+  }
+
+  void _wait() {
+    _timer?.cancel();
+    _timer = Timer(patience, () {
+      if (mounted && widget.client.waiting <= 1) {
+        setState(() => _nobody = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final client = widget.client;
     final others = math.max(0, client.waiting - 1);
+    final region = client.regionName.isEmpty
+        ? regionById(client.regionId).label
+        : client.regionName;
+    // Dukker der nogen op, mens man læser beskeden, går det bare i gang.
+    final nobody = _nobody && others == 0;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Find modspillere'))),
       body: SafeArea(
@@ -220,28 +257,64 @@ class _Matchmaking extends StatelessWidget {
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BouncingMascot(size: 110),
-                const SizedBox(height: 24),
-                Text(
-                  others == 0
-                      ? tr('Venter på en modspiller …')
-                      : tr('Fandt {n} – starter om lidt …', {'n': others}),
-                  style: Theme.of(context).textTheme.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  tr('Region: {name}', {
-                    'name': client.regionName.isEmpty
-                        ? regionById(client.regionId).label
-                        : client.regionName,
-                  }),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: nobody
+                        ? const Mascot(size: 110)
+                        : const BouncingMascot(size: 110),
+                  ),
+                  const SizedBox(height: 24),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      nobody
+                          ? tr('Der er ingen andre lige nu')
+                          : others == 0
+                          ? tr('Venter på en modspiller …')
+                          : tr('Fandt {n} – starter om lidt …', {'n': others}),
+                      style: Theme.of(context).textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    nobody
+                        ? tr(
+                            'Plonk har kigget sig om i {name}, men ingen andre leder efter et spil. Du kan spille alene, eller blive og vente lidt endnu.',
+                            {'name': region},
+                          )
+                        : tr('Region: {name}', {'name': region}),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (nobody) ...[
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: () => client.switchToSolo(),
+                      icon: const Icon(Icons.person_rounded),
+                      label: Text(tr('Spil alene i stedet')),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(54),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () {
+                        setState(() => _nobody = false);
+                        _wait();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                      child: Text(tr('Bliv ved med at vente')),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),

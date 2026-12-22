@@ -359,6 +359,10 @@ const _en = <String, String>{
   "Plonk kunne ikke tjekke vejbillederne.":
       "Plonk couldn't check the street images.",
   "Spillet er allerede slut.": "The game is already over.",
+  "Der er ingen andre lige nu": "Nobody else is here right now",
+  "Plonk har kigget sig om i {name}, men ingen andre leder efter et spil. Du kan spille alene, eller blive og vente lidt endnu.": "Plonk looked around {name}, but nobody else is looking for a game. You can play solo, or stay and wait a bit longer.",
+  "Spil alene i stedet": "Play solo instead",
+  "Bliv ved med at vente": "Keep waiting",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

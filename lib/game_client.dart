@@ -216,6 +216,14 @@ class GameClient extends ChangeNotifier {
     });
   }
 
+  /// Ingen modspillere: forlad køen og spil alene i samme område.
+  Future<void> switchToSolo() async {
+    _close();
+    phase = Phase.connecting;
+    _notify();
+    await playSolo();
+  }
+
   // ------------------------------------------------------------ handlinger
 
   void start() => _send({'type': 'start'});
