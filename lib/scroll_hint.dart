@@ -55,18 +55,17 @@ class _ScrollHintState extends State<ScrollHint> {
               child: widget.builder(_ctrl),
             ),
           ),
+          // Fade: kun til at se på – tryk går igennem til indholdet.
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: IgnorePointer(
-              ignoring: !_more,
               child: AnimatedOpacity(
                 opacity: _more ? 1 : 0,
                 duration: const Duration(milliseconds: 200),
                 child: Container(
-                  height: 64,
-                  alignment: Alignment.bottomCenter,
+                  height: 48,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
@@ -74,22 +73,40 @@ class _ScrollHintState extends State<ScrollHint> {
                       colors: [Kort.paper.withValues(alpha: 0), Kort.paper],
                     ),
                   ),
-                  child: Semantics(
-                    button: true,
-                    label: tr('Rul ned'),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _ctrl.animateTo(
-                        _ctrl.position.maxScrollExtent,
+                ),
+              ),
+            ),
+          ),
+          // "Mere": en lille pille i højre hjørne, der ruller én skærm ned.
+          Positioned(
+            right: 6,
+            bottom: 2,
+            child: IgnorePointer(
+              ignoring: !_more,
+              child: AnimatedOpacity(
+                opacity: _more ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Semantics(
+                  button: true,
+                  label: tr('Rul ned'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      final pos = _ctrl.position;
+                      _ctrl.animateTo(
+                        (pos.pixels + pos.viewportDimension * 0.8).clamp(
+                          0,
+                          pos.maxScrollExtent,
+                        ),
                         duration: const Duration(milliseconds: 350),
                         curve: Curves.easeOut,
-                      ),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        alignment: Alignment.bottomCenter,
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                      );
+                    },
+                    child: SizedBox(
+                      height: 44,
+                      child: Center(
                         child: Container(
-                          padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+                          padding: const EdgeInsets.fromLTRB(10, 3, 6, 3),
                           decoration: BoxDecoration(
                             color: Kort.ink,
                             borderRadius: BorderRadius.circular(999),
@@ -103,7 +120,7 @@ class _ScrollHintState extends State<ScrollHint> {
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 14,
+                                    fontSize: 13,
                                   ),
                                 ),
                                 const Icon(

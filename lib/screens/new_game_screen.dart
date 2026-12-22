@@ -75,9 +75,20 @@ class _NewGameScreenState extends State<NewGameScreen> {
     }
     try {
       final p = await FriendsApi.profile(widget.name);
-      if (mounted) setState(() => _friends = p.friends);
+      if (!mounted) return;
+      setState(() {
+        _friends = p.friends;
+        // En ven, der ikke (længere) er på listen, kan ikke vælges.
+        _picked.removeWhere((id) => !p.friends.any((f) => f.id == id));
+      });
     } catch (_) {
-      if (mounted) setState(() => _friendsFailed = true);
+      // Uden venneliste: ingen usynlige valg – så sendes et link i stedet.
+      if (mounted) {
+        setState(() {
+          _friendsFailed = true;
+          _picked.clear();
+        });
+      }
     }
   }
 
@@ -111,6 +122,43 @@ class _NewGameScreenState extends State<NewGameScreen> {
         shareLink: _turn && (_shareLink || _picked.isEmpty),
       ),
     );
+  }
+
+  /// Kort opsummering over Start-knappen, så man ved hvad man siger ja til.
+  String get _summary {
+    final s = _s;
+    final where = s.point && s.place != null
+        ? tr('{km} km omkring {name}', {
+            'km': s.place!.km,
+            'name': s.place!.name,
+          })
+        : s.custom && s.areas.isNotEmpty
+        ? AreaSelection.summary(s.areas)
+        : regionById(s.region).label;
+    final names = [
+      for (final f in _friends ?? const <Friend>[])
+        if (_picked.contains(f.id)) f.name,
+    ];
+    final parts = <String>[
+      switch (_mode) {
+        NewGameMode.solo => tr('Alene'),
+        NewGameMode.random => tr('Mod andre spillere'),
+        NewGameMode.friends when !_s.turnBased => tr('Samtidig'),
+        _ when names.isEmpty => tr('På skift'),
+        _ => tr('På skift med {names}', {'names': names.join(', ')}),
+      },
+      where,
+      if (_random)
+        tr('5 runder à 90 s')
+      else ...[
+        tr('{n} runder', {'n': s.rounds}),
+        if (!_turn)
+          s.seconds == 0
+              ? tr('uden ur')
+              : tr('{n} s pr. runde', {'n': s.seconds}),
+      ],
+    ];
+    return parts.join(' · ');
   }
 
   String get _startLabel => switch (_mode) {
@@ -181,12 +229,12 @@ class _NewGameScreenState extends State<NewGameScreen> {
               children: [
                 FilterChip(
                   avatar: Icon(
-                    Icons.add_link_rounded,
+                    _shareLink ? Icons.check_rounded : Icons.add_rounded,
                     size: 20,
                     color: _shareLink ? Kort.paper : Kort.ink,
                   ),
                   showCheckmark: false,
-                  label: Text(tr('Ny – send link')),
+                  label: Text(tr('Invitér en ny')),
                   selected: _shareLink,
                   onSelected: (on) => setState(() => _shareLink = on),
                   labelStyle: TextStyle(
@@ -229,12 +277,20 @@ class _NewGameScreenState extends State<NewGameScreen> {
             Semantics(
               liveRegion: true,
               child: Text(
-                [
-                  if (_picked.isNotEmpty)
-                    tr('Spillet dukker op på deres liste i appen.'),
-                  if (_shareLink || _picked.isEmpty)
-                    tr('Du får et link, du kan sende til nye.'),
-                ].join(' '),
+                _picked.isEmpty && !_shareLink
+                    ? tr(
+                        'Vælg én eller flere. Uden valg får du et link, du kan sende.',
+                      )
+                    : [
+                        if (_picked.isNotEmpty)
+                          tr('Spillet dukker op på jeres liste i appen.'),
+                        if (_shareLink)
+                          _picked.isEmpty
+                              ? tr('Du får et link, du kan sende til nye.')
+                              : tr(
+                                  'Du får også et link til nye – I spiller alle i samme spil.',
+                                ),
+                      ].join(' '),
                 style: note,
               ),
             ),
@@ -279,7 +335,6 @@ class _NewGameScreenState extends State<NewGameScreen> {
           ),
           const SizedBox(height: 8),
           Semantics(
-            liveRegion: true,
             child: Text(switch (_mode) {
               NewGameMode.solo => tr('Spil i dit eget tempo.'),
               NewGameMode.friends => tr(
@@ -357,7 +412,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
               ],
             ),
           );
-    final start = FilledButton.icon(
+    final startButton = FilledButton.icon(
       onPressed: _start,
       icon: Icon(
         _mode == NewGameMode.friends
@@ -367,6 +422,26 @@ class _NewGameScreenState extends State<NewGameScreen> {
       ),
       label: Text(_startLabel),
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(58)),
+    );
+    final start = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _summary,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Kort.ink,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        startButton,
+      ],
     );
 
     return Scaffold(
@@ -392,11 +467,21 @@ class _NewGameScreenState extends State<NewGameScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: scroll([who, ?how])),
+                      Expanded(
+                        child: scroll(
+                          how == null ? [who, ?howLong] : [who, how],
+                        ),
+                      ),
                       Expanded(
                         child: Column(
                           children: [
-                            Expanded(child: scroll([?joins, where, ?howLong])),
+                            Expanded(
+                              child: scroll(
+                                how == null
+                                    ? [where]
+                                    : [?joins, where, ?howLong],
+                              ),
+                            ),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                               child: start,
@@ -450,6 +535,7 @@ class _OptionCard extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      inMutuallyExclusiveGroup: true,
       child: Material(
         color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
         shape: RoundedRectangleBorder(
@@ -594,8 +680,8 @@ class RegionChooser extends StatelessWidget {
             subtitle: s.place == null
                 ? tr('Søg en by eller et sted i verden')
                 : [
+                    tr('Inden for {km} km', {'km': s.place!.km}),
                     if (s.place!.country.isNotEmpty) s.place!.country,
-                    tr('{km} km omkring', {'km': s.place!.km}),
                   ].join(' – '),
             selected: s.point,
             hint: s.point ? tr('Tryk for at ændre') : null,
@@ -655,6 +741,7 @@ class _WhoCard extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      inMutuallyExclusiveGroup: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(

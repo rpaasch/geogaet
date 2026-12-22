@@ -4,8 +4,11 @@ part of 'game_screen.dart';
 
 /// Oversigten over ét spil på skift: hvis tur det er, stillingen og runderne.
 class TurnScreen extends StatefulWidget {
-  const TurnScreen({super.key, required this.ref});
+  const TurnScreen({super.key, required this.ref, this.shareOnOpen = false});
   final TurnRef ref;
+
+  /// Åbn del-menuen med invitationen, så snart spillet er vist.
+  final bool shareOnOpen;
 
   @override
   State<TurnScreen> createState() => _TurnScreenState();
@@ -49,11 +52,27 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         _state = s;
         _error = null;
       });
+      if (widget.shareOnOpen && !_shared) {
+        _shared = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Invite.share(
+            _inviteKey.currentContext ?? context,
+            widget.ref.code,
+            region: s.regionName,
+            rounds: s.rounds,
+            turnBased: true,
+          );
+        });
+      }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '$e');
+      setState(() => _error = friendlyError(e));
     }
   }
+
+  final _inviteKey = GlobalKey();
+  bool _shared = false;
 
   Future<void> _play() async {
     final s = _state;
@@ -378,6 +397,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 8),
           Builder(
+            key: _inviteKey,
             builder: (btn) => FilledButton.icon(
               onPressed: () => Invite.share(
                 btn,

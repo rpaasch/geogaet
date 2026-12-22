@@ -583,10 +583,13 @@ export default {
             const g =
               (await env.TURN.get(env.TURN.idFromName(code)).summary()) ??
               (await env.ROOM.get(env.ROOM.idFromName(code)).summary());
-            if (g) {
+            if (g && g.open) {
               const host = g.host ? String(g.host) : "";
               title = host ? `${host} udfordrer dig i Plonkadonk` : "Du er udfordret i Plonkadonk";
               desc = `Hvor godt kender du ${g.regionName}? ${g.rounds} runder.`;
+            } else if (g) {
+              title = "Spillet er allerede i gang";
+              desc = "Hent Plonkadonk og start dit eget spil.";
             }
           } catch {}
           const esc = (t: string) =>
@@ -1458,7 +1461,7 @@ export class Turn extends DurableObject<Env> {
       seconds: 0,
       host: g.players[0]?.name ?? null,
       players: g.players.length,
-      open: this.current(g) === 0 && g.players.length < MAX_PLAYERS,
+      open: this.current(g) < g.locations.length && g.players.length < MAX_PLAYERS,
     };
   }
 
@@ -1508,8 +1511,9 @@ export class Turn extends DurableObject<Env> {
   async join(name: string, uid?: string) {
     const g = await this.load();
     if (!g) return { error: "Ukendt spilkode." };
-    // Man kan være med, indtil første runde er spillet færdig.
-    if (this.current(g) > 0) return { error: "Spillet er allerede i gang." };
+    // Nye kan komme med, så længe spillet ikke er slut (det er "spil, når det
+    // passer dig"). De andre venter så på, at de nye indhenter dem.
+    if (this.current(g) >= g.locations.length) return { error: "Spillet er allerede slut." };
     if (g.players.length >= MAX_PLAYERS) return { error: "Spillet er fuldt." };
     const p: TurnPlayer = { id: String(g.players.length + 1), name, token: newToken(), uid };
     g.players.push(p);

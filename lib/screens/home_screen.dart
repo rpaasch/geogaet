@@ -212,21 +212,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(() => _turns = list);
   }
 
-  Future<void> _openTurn(TurnRef ref) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => TurnScreen(ref: ref)));
+  Future<void> _openTurn(TurnRef ref, {bool share = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TurnScreen(ref: ref, shareOnOpen: share),
+      ),
+    );
     _loadTurns();
   }
 
   /// Opret et spil på skift – med [friends] fra vennelisten, eller uden
   /// (så sender man en invitation fra spillet).
-  /// Områdets navn, som det står i en invitation.
-  String _regionName(GameSettings s) {
-    if (s.point && s.place != null) return s.place!.name;
-    if (s.custom && s.areas.isNotEmpty) return AreaSelection.summary(s.areas);
-    return regionById(s.region).label;
-  }
-
   Future<void> _createTurn({
     List<String> friends = const [],
     bool shareLink = false,
@@ -237,6 +233,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       user = await FriendsApi.credentials(_name.text.trim());
     } catch (_) {}
     if (!mounted) return;
+    // Venner kan kun inviteres med en profil. Uden forbindelse stopper vi her
+    // i stedet for at få en uforståelig fejl fra serveren.
+    if (user == null && friends.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Plonk kan ikke få fat i serveren. Tjek internettet og prøv igen.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -263,18 +273,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      // Skal der også inviteres nye, åbnes del-menuen med det samme.
-      if (shareLink) {
-        await Invite.share(
-          context,
-          ref.code,
-          region: _regionName(_settings),
-          rounds: _settings.rounds,
-          turnBased: true,
-        );
-        if (!mounted) return;
-      }
-      await _openTurn(ref);
+      // Skal der også inviteres nye, åbner spillet del-menuen, når det vises.
+      await _openTurn(ref, share: shareLink);
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -940,6 +940,54 @@ class _Segmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Stor tekst: valgene får hver sin knap og må bryde over flere linjer,
+    // i stedet for at ord bliver delt midt over.
+    if (MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final v in values)
+            Semantics(
+              button: true,
+              selected: v == selected,
+              inMutuallyExclusiveGroup: true,
+              child: Material(
+                color: v == selected
+                    ? Kort.ink
+                    : Colors.white.withValues(alpha: 0.7),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: Kort.ink.withValues(alpha: 0.2),
+                    width: 1.5,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onSelected(v),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      label(v),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: v == selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: v == selected ? Kort.paper : Kort.ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.all(3),
@@ -1203,7 +1251,7 @@ class _CodeDialogState extends State<CodeDialog> {
   Widget build(BuildContext context) {
     final text = _ctrl.text.toUpperCase();
     return AlertDialog(
-      title: Text(tr('Deltag med kode')),
+      title: Text(tr('Jeg er inviteret')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -37,6 +37,7 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
   /// Fundne Street View-steder pr. sted og radius (højst 3). null = ukendt.
   final Map<String, int?> _coverage = {};
   final Map<String, Future<int?>> _pending = {};
+  final Set<String> _failed = {};
   List<Place> _recent = [];
 
   static String _key(Place p) => '${p.lat},${p.lng},${p.km}';
@@ -47,9 +48,48 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
     if (_coverage.containsKey(k)) return Future.value(_coverage[k]);
     return _pending[k] ??= PlaceSearch.coverage(p).then((n) {
       _pending.remove(k);
-      if (mounted) setState(() => _coverage[k] = n);
+      // Et mislykket tjek (offline) gemmes ikke, så man kan prøve igen.
+      if (mounted) {
+        setState(() {
+          if (n == null) {
+            _failed.add(k);
+          } else {
+            _failed.remove(k);
+            _coverage[k] = n;
+          }
+        });
+      }
       return n;
     });
+  }
+
+  /// Sat, når Plonk selv har gjort området større, fordi der var for få billeder.
+  String? _autoNote;
+
+  /// Ved et nyt sted: start ved den foreslåede radius, og gå op, indtil der
+  /// er vejbilleder nok.
+  Future<void> _autoRadius(Place start) async {
+    var p = start;
+    while (true) {
+      final n = await _check(p);
+      if (!mounted ||
+          _place == null ||
+          _place!.name != start.name ||
+          _place!.lat != start.lat) {
+        return;
+      }
+      if (n == null || n >= 3) break;
+      final next = _bigger(p);
+      if (next == null) break;
+      p = next;
+      setState(() {
+        _place = p;
+        _autoNote = tr('Plonk valgte {km} km – her er nok vejbilleder.', {
+          'km': p.km,
+        });
+      });
+      _moveMap();
+    }
   }
 
   Place? _bigger(Place p) {
@@ -83,9 +123,14 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
 
   /// "Vælg stedet": tjek, at der er vejbilleder nok, og gå tilbage.
   Future<void> _confirm() async {
-    final p = _place!;
     setState(() => _checking = true);
-    final found = await _check(p);
+    var p = _place!;
+    var found = await _check(p);
+    // Har man skiftet størrelse imens, er det den nye, der gælder.
+    while (mounted && _place != null && _key(_place!) != _key(p)) {
+      p = _place!;
+      found = await _check(p);
+    }
     if (!mounted) return;
     setState(() => _checking = false);
     if (found == null || found >= 3) {
@@ -157,20 +202,40 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
     Widget line(IconData icon, Color color, String text, {Widget? action}) =>
         Semantics(
           liveRegion: true,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(color: Kort.ink, fontSize: 15),
-                ),
+              Row(
+                children: [
+                  Icon(icon, color: color, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: const TextStyle(color: Kort.ink, fontSize: 15),
+                    ),
+                  ),
+                ],
               ),
-              ?action,
+              // Knappen (fx "Prøv 30 km") under teksten – i fuld bredde.
+              if (action != null) ...[const SizedBox(height: 8), action],
             ],
           ),
         );
+    if (_failed.contains(k) && !_pending.containsKey(k)) {
+      return line(
+        Icons.cloud_off_rounded,
+        Kort.inkSoft,
+        tr('Plonk kunne ikke tjekke vejbillederne.'),
+        action: OutlinedButton(
+          onPressed: () {
+            setState(() => _failed.remove(k));
+            _check(p);
+          },
+          child: Text(tr('Prøv igen')),
+        ),
+      );
+    }
     if (!known) {
       return line(
         Icons.travel_explore_rounded,
@@ -182,18 +247,16 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
       return line(
         Icons.check_circle_rounded,
         const Color(0xFF2E7D4F),
-        n == null
-            ? tr('Plonk kunne ikke tjekke billederne – vi prøver alligevel.')
-            : tr('Plonk fandt masser af vejbilleder her.'),
+        _autoNote ?? tr('Plonk fandt masser af vejbilleder her.'),
       );
     }
     return line(
       Icons.warning_amber_rounded,
       const Color(0xFFB5321F),
-      tr('For få vejbilleder her.'),
+      tr('Her er for få vejbilleder inden for {km} km.', {'km': p.km}),
       action: bigger == null
           ? null
-          : TextButton(
+          : OutlinedButton(
               onPressed: () => _setKm(bigger.km),
               child: Text(tr('Prøv {km} km', {'km': bigger.km})),
             ),
@@ -263,12 +326,16 @@ class _PlacePickerScreenState extends State<PlacePickerScreen> {
       _results = [];
       _error = null;
     });
+    _autoNote = null;
     _moveMap();
-    _check(p);
+    _autoRadius(p);
   }
 
   void _setKm(int km) {
-    setState(() => _place = _place!.withKm(km));
+    setState(() {
+      _place = _place!.withKm(km);
+      _autoNote = null;
+    });
     _moveMap();
     _check(_place!);
   }
@@ -650,6 +717,7 @@ class _KmButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      inMutuallyExclusiveGroup: true,
       child: Material(
         color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
         shape: RoundedRectangleBorder(

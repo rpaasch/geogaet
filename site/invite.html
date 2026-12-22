@@ -41,12 +41,12 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);padding:8px 0}
 <main>
   <img src="/img/plonk.png" alt="Plonk, et lille gråt æsel med en rød kortnål" width="300" height="480">
   <h1>Du er inviteret!</h1>
-  <p id="who">Spil Plonkadonk – kig dig omkring i Street View og gæt, hvor du står.</p>
+  <p id="who">Spil Plonkadonk – kig dig omkring i billeder fra vejene, og gæt hvor du står.</p>
   <div class="game" id="game" hidden></div>
 
   <a class="btn" id="get" data-store href="/iphone">Hent Plonkadonk – gratis</a>
   <p class="note">Når appen er hentet: åbn den og tryk “Jeg er inviteret”. Så står spillet klar.</p>
-  <p class="note" id="note" hidden>Invitationen er kopieret, så appen kan finde den.</p>
+  <p class="note" id="note" hidden>Invitationen er kopieret. Spørger telefonen, om Plonkadonk må indsætte? Tryk Tillad – så står spillet klar.</p>
 
   <a class="btn ghost" href="plonkadonk://kode/{{KODE}}">Jeg har appen – åbn spillet</a>
 
@@ -55,7 +55,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);padding:8px 0}
     <a class="btn ghost" data-store href="/android">Hent til Android</a>
     <a class="btn ghost" data-store href="/iphone">Hent til iPhone</a>
     <p class="note">Spillets kode:</p>
-    <div class="code" aria-label="Spilkode {{KODE}}" id="code"></div>
+    <div class="code" role="img" aria-label="Spilkode {{KODE}}" id="code"></div>
   </details>
 </main>
 <script>
@@ -66,7 +66,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);padding:8px 0}
   get.href = android ? "/android" : "/iphone";
   var box = document.getElementById("code");
   code.split("").forEach(function (ch) {
-    var s = document.createElement("span"); s.textContent = ch; box.appendChild(s);
+    var s = document.createElement("span"); s.textContent = ch; s.setAttribute("aria-hidden", "true"); box.appendChild(s);
   });
   // Hvad er det for et spil? Vises, så man ved, hvad man siger ja til.
   fetch("/api/codes/" + code).then(function (r) { return r.json(); }).then(function (g) {

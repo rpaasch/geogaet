@@ -339,6 +339,25 @@ const _en = <String, String>{
   "Skriv en by eller et sted – eller prøv et af disse:":
       "Type a town or place – or try one of these:",
   "Vælg et andet sted": "Choose another place",
+  "{km} km omkring {name}": "{km} km around {name}",
+  "Mod andre spillere": "Against other players",
+  "På skift med {names}": "Taking turns with {names}",
+  "5 runder à 90 s": "5 rounds of 90 s",
+  "uden ur": "no clock",
+  "{n} s pr. runde": "{n} s per round",
+  "Vælg én eller flere. Uden valg får du et link, du kan sende.":
+      "Pick one or more. Without a choice you get a link to send.",
+  "Spillet dukker op på jeres liste i appen.":
+      "The game shows up on your lists in the app.",
+  "Du får også et link til nye – I spiller alle i samme spil.":
+      "You also get a link for new players – you're all in the same game.",
+  "Plonk valgte {km} km – her er nok vejbilleder.":
+      "Plonk chose {km} km – there are enough street images here.",
+  "Her er for få vejbilleder inden for {km} km.":
+      "Too few street images within {km} km.",
+  "Plonk kunne ikke tjekke vejbillederne.":
+      "Plonk couldn't check the street images.",
+  "Spillet er allerede slut.": "The game is already over.",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

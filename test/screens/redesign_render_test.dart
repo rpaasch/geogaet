@@ -34,7 +34,8 @@ void main() {
     await loader.load();
   });
 
-  var coverage = 3;
+  // Mindste radius med vejbilleder nok i testdataene.
+  var coverage = 30;
   final server = MockClient((req) async {
     final path = req.url.path;
     Object body = {};
@@ -50,7 +51,8 @@ void main() {
         'games': [],
       };
     } else if (path == '/api/places/check') {
-      body = {'found': coverage};
+      final km = int.tryParse(req.url.queryParameters['km'] ?? '') ?? 0;
+      body = {'found': km >= coverage ? 3 : 1};
     } else if (path == '/api/places') {
       body = [
         {
@@ -171,7 +173,6 @@ void main() {
     });
 
     run('tilfaeldige', (tester) async {
-      coverage = 3;
       await setup(
         tester,
         extra: {
@@ -203,7 +204,6 @@ void main() {
     });
 
     run('sted', (tester) async {
-      coverage = 1;
       await setup(tester);
       await go(tester, 'Nyt spil');
       await go(tester, 'Vælg et sted');
@@ -212,12 +212,15 @@ void main() {
       await settle(tester);
       await shot(tester, '10_sted_soeg');
       await go(tester, 'Brabant Wallon, Vallonien, Belgien');
+      await settle(tester);
       await tester.drag(find.byType(ListView).last, const Offset(0, -400));
       await settle(tester);
       await shot(tester, '11_sted_valgt');
-      await go(tester, 'Vælg stedet');
+      await go(tester, '10 km');
+      await settle(tester);
       await shot(tester, '12_sted_faa_billeder');
-      coverage = 3;
+      await go(tester, 'Vælg stedet');
+      await shot(tester, '12b_sted_dialog');
       await go(tester, 'Prøv 30 km');
       await settle(tester);
       await shot(tester, '13_sted_nytspil');
