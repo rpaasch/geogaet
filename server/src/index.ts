@@ -1274,7 +1274,7 @@ export class Room extends DurableObject<Env> {
     if (this.phase === "round" || this.phase === "final") return;
     this.roundIndex++;
     if (this.roundIndex >= this.locations.length) {
-      this.finish();
+      void this.finish();
       return;
     }
     this.phase = "round";
@@ -1355,9 +1355,18 @@ export class Room extends DurableObject<Env> {
     if (wait) this.timer = setTimeout(() => this.nextRound(), wait * 1000);
   }
 
-  private finish() {
+  private async finish() {
     this.phase = "final";
     this.clearTimers();
+    // Kun spil med venner tæller på scoretavlen – ikke spil mod fremmede.
+    if (!this.config?.quick) {
+      try {
+        await recordResults(
+          this.env,
+          [...this.players.values()].map((p) => ({ uid: p.uid, total: p.score })),
+        );
+      } catch {}
+    }
     this.broadcast({
       type: "final",
       standings: [...this.players.values()]
@@ -1367,6 +1376,31 @@ export class Room extends DurableObject<Env> {
     // Rummet ryddes, så koden kan genbruges senere.
     void this.ctx.storage.deleteAll();
   }
+}
+
+// ---------------------------------------------------------------- scoretavle med venner
+
+/// Gemmer resultatet af et spil med venner hos hver spiller med en profil:
+/// samlet pointtal, antal spil og sejre, og indbyrdes sejre/nederlag.
+async function recordResults(env: Env, players: { uid?: string; total: number }[]) {
+  if (players.length < 2) return;
+  const best = Math.max(...players.map((p) => p.total));
+  await Promise.all(
+    players
+      .filter((p) => p.uid)
+      .map((p) =>
+        env.USER.get(env.USER.idFromName(p.uid!)).recordGame({
+          points: p.total,
+          won: p.total === best,
+          opponents: players
+            .filter((o) => o.uid && o.uid !== p.uid)
+            .map((o) => ({
+              id: o.uid!,
+              outcome: p.total > o.total ? "w" : p.total < o.total ? "l" : "d",
+            })),
+        }),
+      ),
+  );
 }
 
 // ---------------------------------------------------------------- spil på skift
@@ -1388,6 +1422,8 @@ interface TurnGame {
   players: TurnPlayer[];
   guesses: Record<string, Guess>[]; // pr. runde: spiller-id → gæt
   updated: number;
+  /// Resultatet er lagt på scoretavlen.
+  recorded?: boolean;
 }
 
 /// Et spil på skift slettes efter 7 dage uden aktivitet.
@@ -1453,6 +1489,7 @@ export class Turn extends DurableObject<Env> {
       return { deleted: true, uids: me.uid ? [me.uid] : [] };
     }
     me.left = true;
+    await this.recordIfDone(g);
     await this.save();
     return { deleted: false, uids: me.uid ? [me.uid] : [] };
   }
@@ -1600,8 +1637,24 @@ export class Turn extends DurableObject<Env> {
     const km = distanceKm(lat, lng, loc.lat, loc.lng);
     const scale = g.cfg.scaleKm ?? REGIONS[g.cfg.region]?.scaleKm ?? 5;
     g.guesses[round][me.id] = { lat, lng, km, points: points(km, { scaleKm: scale } as Region) };
+    await this.recordIfDone(g);
     await this.save();
     return this.view(token);
+  }
+
+  /// Når spillet er slut første gang, kommer resultatet på scoretavlen.
+  private async recordIfDone(g: TurnGame) {
+    if (g.recorded || this.current(g) < g.locations.length) return;
+    g.recorded = true;
+    try {
+      await recordResults(
+        this.env,
+        g.players.map((p) => ({
+          uid: p.uid,
+          total: g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0),
+        })),
+      );
+    } catch {}
   }
 }
 
@@ -1617,6 +1670,16 @@ interface UserData {
   name: string;
   friends: string[];
   games: { code: string; playerId: string; token: string }[]; // spil, andre har inviteret til
+  /// Spil med venner: antal, sejre og point i alt.
+  stats?: Stats;
+  /// Indbyrdes mod hver ven: sejre, nederlag, uafgjort.
+  h2h?: Record<string, { w: number; l: number; d: number }>;
+}
+
+interface Stats {
+  games: number;
+  wins: number;
+  points: number;
 }
 
 /// Én spiller med en fast vennekode (= id). Vennerne gemmes begge veje.
@@ -1652,6 +1715,28 @@ export class User extends DurableObject<Env> {
     return (await this.load())?.name ?? null;
   }
 
+  /// Navn og tal til vennernes scoretavle.
+  async publicStats(): Promise<{ name: string; stats: Stats } | null> {
+    const d = await this.load();
+    if (!d) return null;
+    return { name: d.name, stats: d.stats ?? { games: 0, wins: 0, points: 0 } };
+  }
+
+  async recordGame(r: { points: number; won: boolean; opponents: { id: string; outcome: "w" | "l" | "d" }[] }) {
+    const d = await this.load();
+    if (!d) return;
+    const s = (d.stats ??= { games: 0, wins: 0, points: 0 });
+    s.games += 1;
+    s.points += Math.max(0, Math.round(r.points));
+    if (r.won) s.wins += 1;
+    const h = (d.h2h ??= {});
+    for (const o of r.opponents) {
+      const e = (h[o.id] ??= { w: 0, l: 0, d: 0 });
+      e[o.outcome] += 1;
+    }
+    await this.save();
+  }
+
   async profile(secret: string, newName?: string) {
     const d = await this.auth(secret);
     if (!d) return { error: "Ukendt bruger." } as const;
@@ -1660,12 +1745,23 @@ export class User extends DurableObject<Env> {
       await this.save();
     }
     const friends = await Promise.all(
-      d.friends.map(async (id) => ({
-        id,
-        name: (await this.env.USER.get(this.env.USER.idFromName(id)).publicName()) ?? "?",
-      })),
+      d.friends.map(async (id) => {
+        const pub = await this.env.USER.get(this.env.USER.idFromName(id)).publicStats();
+        return {
+          id,
+          name: pub?.name ?? "?",
+          stats: pub?.stats ?? { games: 0, wins: 0, points: 0 },
+          h2h: d.h2h?.[id] ?? { w: 0, l: 0, d: 0 },
+        };
+      }),
     );
-    return { id: d.id, name: d.name, friends, games: d.games };
+    return {
+      id: d.id,
+      name: d.name,
+      friends,
+      games: d.games,
+      stats: d.stats ?? { games: 0, wins: 0, points: 0 },
+    };
   }
 
   async addFriend(secret: string, friendId: string) {

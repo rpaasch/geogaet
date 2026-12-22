@@ -376,6 +376,17 @@ const _en = <String, String>{
   "Det er ikke en Plonkadonk-kode. Find QR-koden under Din profil på den anden telefon.": "That's not a Plonkadonk code. Find the QR code under Your profile on the other phone.",
   "Hold kameraet over QR-koden på den anden telefon.":
       "Hold the camera over the QR code on the other phone.",
+  "I har ikke spillet mod hinanden endnu": "You haven't played each other yet",
+  "Dig mod {name}: {w}–{l}": "You vs {name}: {w}–{l}",
+  "({n} uafgjort)": "({n} drawn)",
+  "Scoretavle med venner": "Leaderboard with friends",
+  "Point i gennemsnit pr. spil med venner":
+      "Average points per game with friends",
+  "Spil på skift eller samtidig med venner – så kommer I på tavlen.": "Play with friends – taking turns or at the same time – and you'll show up here.",
+  "{name} ligger sidst – udfordr {name}!": "{name} is last – challenge {name}!",
+  "{games} spil – {wins} sejre – {points} point i alt":
+      "{games} games – {wins} wins – {points} points in total",
+  "Udfordr {name}": "Challenge {name}",
   'Afbryd spillet': 'Quit the game',
   'Runde {n}/{m}': 'Round {n}/{m}',
   '{n}/{m} har gættet': '{n}/{m} have guessed',

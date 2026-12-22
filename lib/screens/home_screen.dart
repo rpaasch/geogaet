@@ -26,6 +26,7 @@ import '../game_settings.dart';
 import '../places.dart';
 import '../scroll_hint.dart';
 import '../gift.dart';
+import 'friends_board.dart';
 import 'friends_screen.dart';
 import 'profile_screen.dart';
 import 'area_picker_screen.dart';
@@ -47,6 +48,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _name = TextEditingController();
   GameSettings _settings = GameSettings();
   bool _allGames = false;
+
+  /// Profilen med venner og scoretavle (når man har en).
+  Profile? _profile;
   StreamSubscription<Uri>? _links;
 
   @override
@@ -190,7 +194,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString('user_id') != null) {
       try {
-        await FriendsApi.syncGames(await FriendsApi.profile(_name.text.trim()));
+        final p = await FriendsApi.profile(_name.text.trim());
+        if (mounted) setState(() => _profile = p);
+        await FriendsApi.syncGames(p);
       } catch (_) {}
     }
     final refs = await TurnStore.all();
@@ -473,6 +479,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ];
     }
 
+    // Lille scoretavle, når man har venner.
+    final board = _profile == null || _profile!.friends.isEmpty
+        ? null
+        : FriendsBoard(profile: _profile!, compact: true, onOpen: _openFriends);
+
     return Scaffold(
       body: Stack(
         children: [
@@ -586,7 +597,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       padding: const EdgeInsets.only(
                                         bottom: 48,
                                       ),
-                                      children: games(20),
+                                      children: [...games(20), ?board],
                                     ),
                                   ),
                                 ),
@@ -626,6 +637,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       newGame,
                       const SizedBox(height: 10),
                       haveCode,
+                      if (board != null) ...[const SizedBox(height: 16), board],
                       const SizedBox(height: 10),
                     ],
                   );
@@ -658,6 +670,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         newGame,
                         const SizedBox(height: 10),
                         haveCode,
+                        if (board != null) ...[
+                          const SizedBox(height: 24),
+                          board,
+                        ],
                         const SizedBox(height: 36),
                         Center(child: _Credit(onSecret: _surprise)),
                       ],

@@ -44,11 +44,27 @@ void main() {
         'id': 'u1',
         'name': 'Rasmus',
         'friends': [
-          {'id': 'a', 'name': 'Line'},
-          {'id': 'b', 'name': 'Maja'},
-          {'id': 'c', 'name': 'Mormor Grethe'},
+          {
+            'id': 'a',
+            'name': 'Line',
+            'stats': {'games': 9, 'wins': 5, 'points': 128400},
+            'h2h': {'w': 3, 'l': 5, 'd': 0},
+          },
+          {
+            'id': 'b',
+            'name': 'Maja',
+            'stats': {'games': 6, 'wins': 2, 'points': 70250},
+            'h2h': {'w': 2, 'l': 1, 'd': 1},
+          },
+          {
+            'id': 'c',
+            'name': 'Mormor Grethe',
+            'stats': {'games': 4, 'wins': 0, 'points': 31900},
+            'h2h': {'w': 4, 'l': 0, 'd': 0},
+          },
         ],
         'games': [],
+        'stats': {'games': 12, 'wins': 6, 'points': 151230},
       };
     } else if (path == '/api/places/check') {
       final km = int.tryParse(req.url.queryParameters['km'] ?? '') ?? 0;

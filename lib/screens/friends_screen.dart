@@ -6,6 +6,7 @@ import '../dialogs.dart';
 import '../friends.dart';
 import '../mascot.dart';
 import '../theme.dart';
+import 'friends_board.dart';
 
 /// Hvad man valgte på vennelisten.
 sealed class FriendsAction {
@@ -104,13 +105,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    f.name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Kort.ink,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        f.name,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Kort.ink,
+                        ),
+                      ),
+                      Text(
+                        headToHeadText(f),
+                        style: TextStyle(color: Kort.inkSoft, fontSize: 14),
+                      ),
+                    ],
                   ),
                 ),
                 if (_editing)
@@ -223,7 +233,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           ),
                           style: TextStyle(color: Kort.inkSoft, fontSize: 15),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 16),
+                        if (hasFriends) ...[
+                          FriendsBoard(
+                            profile: p,
+                            onChallenge: (f) =>
+                                Navigator.pop(context, PlayFriend(f)),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
                       ] else ...[
                         Text(
                           tr('Tryk på en ven for at fjerne dem.'),

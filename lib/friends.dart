@@ -8,17 +8,71 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
 import 'turns.dart';
 
+/// Tal fra spil med venner (spil på skift og private samtidige spil).
+class Stats {
+  const Stats({this.games = 0, this.wins = 0, this.points = 0});
+  final int games;
+  final int wins;
+  final int points;
+
+  /// Gennemsnit pr. spil – så den, der har spillet mest, ikke vinder af sig selv.
+  double get average => games == 0 ? 0 : points / games;
+
+  factory Stats.fromJson(Object? j) {
+    final m = j is Map ? j : const {};
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return Stats(
+      games: n(m['games']),
+      wins: n(m['wins']),
+      points: n(m['points']),
+    );
+  }
+}
+
+/// Indbyrdes: mine sejre, nederlag og uafgjorte mod en ven.
+class HeadToHead {
+  const HeadToHead({this.wins = 0, this.losses = 0, this.draws = 0});
+  final int wins;
+  final int losses;
+  final int draws;
+  int get games => wins + losses + draws;
+
+  factory HeadToHead.fromJson(Object? j) {
+    final m = j is Map ? j : const {};
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return HeadToHead(wins: n(m['w']), losses: n(m['l']), draws: n(m['d']));
+  }
+}
+
 class Friend {
-  Friend(this.id, this.name);
+  Friend(
+    this.id,
+    this.name, {
+    this.stats = const Stats(),
+    this.h2h = const HeadToHead(),
+  });
   final String id;
   final String name;
+  final Stats stats;
+
+  /// Mig mod denne ven.
+  final HeadToHead h2h;
 }
 
 class Profile {
-  Profile(this.id, this.name, this.friends, this.games);
+  Profile(
+    this.id,
+    this.name,
+    this.friends,
+    this.games, {
+    this.stats = const Stats(),
+  });
   final String id;
   final String name;
   final List<Friend> friends;
+
+  /// Mine egne tal fra spil med venner.
+  final Stats stats;
 
   /// Spil på skift, som venner har startet med en.
   final List<TurnRef> games;
@@ -59,12 +113,20 @@ class FriendsApi {
     j['name'] as String,
     (j['friends'] as List)
         .cast<Map<String, dynamic>>()
-        .map((f) => Friend(f['id'] as String, f['name'] as String))
+        .map(
+          (f) => Friend(
+            f['id'] as String,
+            f['name'] as String,
+            stats: Stats.fromJson(f['stats']),
+            h2h: HeadToHead.fromJson(f['h2h']),
+          ),
+        )
         .toList(),
     (j['games'] as List)
         .cast<Map<String, dynamic>>()
         .map(TurnRef.fromJson)
         .toList(),
+    stats: Stats.fromJson(j['stats']),
   );
 
   /// Henter profilen. Er [name] sat, opdateres navnet hos vennerne.

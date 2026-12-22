@@ -18,6 +18,7 @@ import '../scroll_hint.dart';
 import '../street_view.dart';
 import '../theme.dart';
 import '../turns.dart';
+import 'friends_board.dart';
 
 part 'turn_screen.dart';
 
@@ -1609,6 +1610,9 @@ class _Final extends StatelessWidget {
                       ),
                     ),
                   ),
+                // Spil med venner (ikke mod fremmede) tæller på scoretavlen.
+                if (!client.quick && client.standings.length > 1)
+                  const AfterGameBoard(),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: () => Navigator.pop(context),

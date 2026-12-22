@@ -232,6 +232,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
                       children: [
                         _hero(s),
+                        if (s.finished && s.players.length > 1)
+                          const AfterGameBoard(),
                         if (s.waitingForPlayers) ...[
                           const SizedBox(height: 16),
                           _codeCard(),
