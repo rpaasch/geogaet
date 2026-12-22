@@ -4,12 +4,14 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth.dart';
 import '../dialogs.dart';
 import '../friends.dart';
 import '../l10n.dart';
 import '../mascot.dart';
 import '../theme.dart';
 import '../version.dart';
+import 'email_login.dart';
 
 /// Dig: navn, gendannelseskode (ny telefon) og version.
 class ProfileScreen extends StatefulWidget {
@@ -42,17 +44,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _name = '';
   bool _busy = false;
 
+  /// E-mailen, profilen er gemt med – null, hvis den ikke er gemt.
+  String? _email;
+
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _name = p.getString('name') ?? '');
+    SharedPreferences.getInstance().then((p) async {
+      if (!mounted) return;
+      setState(() {
+        _name = p.getString('name') ?? '';
+        _email = p.getString('email');
+      });
+      // Serveren ved, om profilen er gemt med e-mail (fx fra en anden telefon).
+      if (p.getString('user_id') != null) {
+        try {
+          final prof = await FriendsApi.profile(_name);
+          if (prof.email != null) await p.setString('email', prof.email!);
+          if (mounted) setState(() => _email = prof.email);
+        } catch (_) {}
+      }
     });
     if (widget.restoreCode != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _restore(preset: widget.restoreCode);
       });
     }
+  }
+
+  /// Gem med e-mail eller log ind med e-mail – samme skærm.
+  Future<void> _emailLogin() async {
+    final r = await Navigator.of(context).push<LoginResult>(
+      MaterialPageRoute(builder: (_) => const EmailLoginScreen()),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _name = r.name;
+      _email = r.email;
+    });
   }
 
   /// Scan QR-koden fra den anden telefon.
@@ -340,15 +369,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 30),
+                Text(tr('Gem din profil'), style: heading),
+                const SizedBox(height: 6),
+                if (_email == null) ...[
+                  Text(
+                    tr(
+                      'Gem profilen med din e-mail. Så kan du altid få point, venner og spil tilbage – også hvis du mister telefonen.',
+                    ),
+                    style: TextStyle(color: Kort.inkSoft),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _emailLogin(),
+                    icon: const Icon(Icons.mail_outline_rounded),
+                    label: Text(tr('Gem med e-mail')),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                    ),
+                  ),
+                ] else
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF2E7D4F),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('Gemt med {email}', {'email': _email!}),
+                          style: const TextStyle(
+                            color: Kort.ink,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 30),
                 Text(tr('Ny telefon?'), style: heading),
                 const SizedBox(height: 6),
                 Text(
-                  tr(
-                    'Gem din gendannelseskode, så kan du få dine venner og spil på skift med over på en ny telefon.',
-                  ),
+                  _email == null
+                      ? tr(
+                          'Har du gemt profilen med e-mail på en anden telefon, så log ind her. Du kan også bruge QR-koden.',
+                        )
+                      : tr(
+                          'På den nye telefon: log ind med {email}. Du kan også bruge QR-koden.',
+                          {'email': _email!},
+                        ),
                   style: TextStyle(color: Kort.inkSoft),
                 ),
                 const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _emailLogin(),
+                  icon: const Icon(Icons.login_rounded),
+                  label: Text(tr('Log ind med e-mail')),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _busy || _name.isEmpty ? null : _showRecovery,
                   icon: const Icon(Icons.key_rounded),

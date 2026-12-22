@@ -66,6 +66,7 @@ class Profile {
     this.friends,
     this.games, {
     this.stats = const Stats(),
+    this.email,
   });
   final String id;
   final String name;
@@ -73,6 +74,9 @@ class Profile {
 
   /// Mine egne tal fra spil med venner.
   final Stats stats;
+
+  /// E-mailen, profilen er gemt med (null = ikke gemt).
+  final String? email;
 
   /// Spil på skift, som venner har startet med en.
   final List<TurnRef> games;
@@ -127,6 +131,7 @@ class FriendsApi {
         .map(TurnRef.fromJson)
         .toList(),
     stats: Stats.fromJson(j['stats']),
+    email: j['email'] as String?,
   );
 
   /// Henter profilen. Er [name] sat, opdateres navnet hos vennerne.
@@ -293,6 +298,7 @@ class FriendsApi {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_id', id);
     await prefs.setString('user_secret', secret);
+    await prefs.remove('email');
     final p = _profile(j);
     await prefs.setString('name', p.name);
     await syncGames(p);

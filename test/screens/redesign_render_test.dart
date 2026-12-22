@@ -66,6 +66,8 @@ void main() {
         'games': [],
         'stats': {'games': 12, 'wins': 6, 'points': 151230},
       };
+    } else if (path == '/api/auth/start') {
+      body = {'ok': true};
     } else if (path == '/api/places/check') {
       final km = int.tryParse(req.url.queryParameters['km'] ?? '') ?? 0;
       body = {'found': km >= coverage ? 3 : 1};
@@ -251,6 +253,13 @@ void main() {
       await shot(tester, '14_profil');
       await go(tester, 'Vis kode til ny telefon');
       await shot(tester, '15_flyt_qr');
+      await go(tester, 'Færdig');
+      await go(tester, 'Gem med e-mail');
+      await tester.enterText(find.byType(TextField), 'mormor@example.dk');
+      await settle(tester);
+      await shot(tester, '16_email');
+      await go(tester, 'Send mail');
+      await shot(tester, '17_email_kode');
     });
   }
 }

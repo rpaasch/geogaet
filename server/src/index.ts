@@ -14,6 +14,8 @@ export interface Env {
   LOBBY: DurableObjectNamespace<Lobby>;
   TURN: DurableObjectNamespace<Turn>;
   USER: DurableObjectNamespace<User>;
+  AUTH: DurableObjectNamespace<Auth>;
+  EMAIL: { send(message: Record<string, unknown>): Promise<{ messageId: string }> };
   MAPS_API_KEY: string;
 }
 
@@ -570,6 +572,13 @@ export default {
 
     // Hjemmesiden på plonkadonk.netdot.dk – filerne ligger i repoets site/-mappe.
     if (url.hostname === "plonkadonk.netdot.dk" && request.method === "GET") {
+      // Login-linket fra mailen: åbn appen.
+      const login = url.pathname.match(/^\/l\/([0-9a-f]{32})\/([0-9a-f]{32})\/?$/);
+      if (login) {
+        return new Response(loginPage(`plonkadonk://login/${login[1]}/${login[2]}`, url.searchParams.has("en")), {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+        });
+      }
       // Invitationslink: /k/KODE viser en side med koden og links til appen.
       const invite = url.pathname.match(/^\/k\/([A-Za-z0-9]{5,6})\/?$/);
       if (invite) {
@@ -631,6 +640,51 @@ export default {
       const room = await env.ROOM.get(env.ROOM.idFromName(code)).summary();
       if (room) return json({ code, kind: "room", ...room });
       return json({ error: "Ukendt spilkode." });
+    }
+    // Log ind med e-mail: send en mail med link og kode.
+    if (url.pathname === "/api/auth/start" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { email?: unknown; user?: unknown; lang?: unknown };
+      const en = body.lang === "en";
+      const email = normalizeEmail(body.email);
+      if (!email) return json({ error: en ? "That doesn't look like an email address." : "Det ligner ikke en e-mailadresse." }, 400);
+      const key = await emailKey(email);
+      const claim = (await verifiedUser(env, body.user)) ?? undefined;
+      const r = await env.AUTH.get(env.AUTH.idFromName(key)).start(email, key, claim, en);
+      return json(r, "error" in r ? 429 : 200);
+    }
+    // … og tjek koden (fra appen) eller linket (key + token).
+    if (url.pathname === "/api/auth/verify" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        email?: unknown;
+        code?: unknown;
+        key?: unknown;
+        token?: unknown;
+        user?: unknown;
+        name?: unknown;
+        lang?: unknown;
+      };
+      const en = body.lang === "en";
+      let key: string;
+      let email: string | null;
+      if (typeof body.key === "string" && /^[0-9a-f]{32}$/.test(body.key)) {
+        key = body.key;
+        email = await env.AUTH.get(env.AUTH.idFromName(key)).emailFor();
+      } else {
+        email = normalizeEmail(body.email);
+        key = email ? await emailKey(email) : "";
+      }
+      if (!email) return json({ error: en ? "Ask for a new email." : "Bed om en ny mail." }, 400);
+      const r = await env.AUTH.get(env.AUTH.idFromName(key)).verify(
+        email,
+        {
+          code: typeof body.code === "string" ? body.code : undefined,
+          token: typeof body.token === "string" ? body.token : undefined,
+        },
+        await verifiedUser(env, body.user),
+        cleanName(typeof body.name === "string" ? body.name : null),
+        en,
+      );
+      return json(r, "error" in r ? 400 : 200);
     }
     if (url.pathname === "/api/places/check") {
       // Er der Street View nok inden for cirklen? (Højst 3 fund, højst 15 opslag.)
@@ -1674,6 +1728,8 @@ interface UserData {
   stats?: Stats;
   /// Indbyrdes mod hver ven: sejre, nederlag, uafgjort.
   h2h?: Record<string, { w: number; l: number; d: number }>;
+  /// E-mail, profilen kan hentes med på en ny telefon.
+  email?: string;
 }
 
 interface Stats {
@@ -1713,6 +1769,19 @@ export class User extends DurableObject<Env> {
 
   async publicName(): Promise<string | null> {
     return (await this.load())?.name ?? null;
+  }
+
+  /// Til e-mail-login: id og hemmelighed. Kaldes kun af Auth, aldrig udefra.
+  async loginCredentials(): Promise<{ id: string; secret: string; name: string } | null> {
+    const d = await this.load();
+    return d ? { id: d.id, secret: d.secret, name: d.name } : null;
+  }
+
+  async setEmail(email: string) {
+    const d = await this.load();
+    if (!d) return;
+    d.email = email;
+    await this.save();
   }
 
   /// Navn og tal til vennernes scoretavle.
@@ -1761,6 +1830,7 @@ export class User extends DurableObject<Env> {
       friends,
       games: d.games,
       stats: d.stats ?? { games: 0, wins: 0, points: 0 },
+      email: d.email ?? null,
     };
   }
 
@@ -1815,5 +1885,150 @@ export class User extends DurableObject<Env> {
     if (!d) return;
     d.games = [ref, ...d.games.filter((g) => g.code !== ref.code)].slice(0, 50);
     await this.save();
+  }
+}
+
+// ---------------------------------------------------------------- log ind med e-mail
+
+const LOGIN_TTL_MS = 15 * 60 * 1000;
+const MAIL_FROM = { email: "plonk@plonkadonk.netdot.dk", name: "Plonk fra Plonkadonk" };
+
+function normalizeEmail(raw: unknown): string | null {
+  const e = String(raw ?? "").trim().toLowerCase();
+  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) ? e : null;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/// Nøglen til en e-mails Auth-objekt (og i login-linket): de første 32 tegn af hashen.
+async function emailKey(email: string): Promise<string> {
+  return (await sha256Hex("plonkadonk:" + email)).slice(0, 32);
+}
+
+function loginMail(code: string, link: string, en: boolean) {
+  const subject = en ? `Your Plonkadonk code: ${code}` : `Din Plonkadonk-kode: ${code}`;
+  const t = en
+    ? {
+        hi: "Hi from Plonk!",
+        tap: "Tap the button on the phone with Plonkadonk to sign in:",
+        btn: "Open Plonkadonk",
+        or: "Or type this code in the app:",
+        exp: "The link and the code work for 15 minutes. If you didn't ask for this, you can ignore this email.",
+      }
+    : {
+        hi: "Hej fra Plonk!",
+        tap: "Tryk på knappen på telefonen med Plonkadonk for at logge ind:",
+        btn: "Åbn Plonkadonk",
+        or: "Eller skriv denne kode i appen:",
+        exp: "Linket og koden virker i 15 minutter. Har du ikke bedt om den, kan du bare se bort fra mailen.",
+      };
+  const html = `<!doctype html><html><body style="margin:0;background:#EFEDE4;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#14304F">
+<div style="max-width:480px;margin:0 auto;padding:32px 24px">
+<p style="font-size:20px;font-weight:700;margin:0 0 12px">${t.hi}</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 20px">${t.tap}</p>
+<p style="margin:0 0 28px"><a href="${link}" style="display:inline-block;background:#D2412F;color:#fff;text-decoration:none;font-weight:700;font-size:17px;padding:14px 28px;border-radius:999px">${t.btn}</a></p>
+<p style="font-size:16px;margin:0 0 8px">${t.or}</p>
+<p style="font-size:32px;font-weight:800;letter-spacing:6px;margin:0 0 28px">${code}</p>
+<p style="font-size:14px;line-height:1.5;color:#4C6276;margin:0">${t.exp}</p>
+</div></body></html>`;
+  const text = `${t.hi}\n\n${t.tap}\n${link}\n\n${t.or} ${code}\n\n${t.exp}\n`;
+  return { subject, html, text };
+}
+
+function loginPage(link: string, en: boolean): string {
+  const t = en
+    ? { title: "Sign in to Plonkadonk", btn: "Open Plonkadonk", note: "If the app doesn't open, type the code from the email in the app instead." }
+    : { title: "Log ind i Plonkadonk", btn: "Åbn Plonkadonk", note: "Åbner appen ikke, så skriv koden fra mailen i appen i stedet." };
+  return `<!doctype html><html lang="${en ? "en" : "da"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t.title}</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#EFEDE4;color:#14304F;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;text-align:center}main{padding:32px 24px;max-width:420px}img{width:140px}h1{font-size:26px;margin:16px 0 24px}a{display:inline-block;background:#D2412F;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:16px 32px;border-radius:999px}p{color:#4C6276;font-size:16px;line-height:1.5;margin-top:24px}</style></head>
+<body><main><img src="/img/plonk.png" alt=""><h1>${t.title}</h1><a href="${link}">${t.btn}</a><p>${t.note}</p></main>
+<script>location.href=${JSON.stringify(link)};</script></body></html>`;
+}
+
+interface AuthData {
+  email: string;
+  userId?: string;
+  pending?: {
+    codeHash: string;
+    token: string;
+    expires: number;
+    attempts: number;
+    /// Profilen på den telefon, der bad om mailen – knyttes til en ny e-mail.
+    claimUser?: string;
+  };
+  sent: number[]; // tidspunkter for sendte mails (begrænsning)
+}
+
+/// Én e-mail: hvilken profil den hører til, og en ventende login-kode.
+export class Auth extends DurableObject<Env> {
+  private async load(email: string): Promise<AuthData> {
+    return (await this.ctx.storage.get<AuthData>("auth")) ?? { email, sent: [] };
+  }
+
+  async start(email: string, key: string, claimUser: string | undefined, en: boolean) {
+    const d = await this.load(email);
+    const now = Date.now();
+    d.sent = d.sent.filter((t) => now - t < 3600_000);
+    if (d.sent.length && now - d.sent[d.sent.length - 1] < 45_000) {
+      return { error: en ? "Wait a moment before asking for a new email." : "Vent lidt, før du beder om en ny mail." };
+    }
+    if (d.sent.length >= 5) {
+      return { error: en ? "Too many emails. Try again in an hour." : "For mange mails. Prøv igen om en time." };
+    }
+    const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+    const token = newToken();
+    d.pending = { codeHash: await sha256Hex(code), token, expires: now + LOGIN_TTL_MS, attempts: 0, claimUser };
+    d.sent.push(now);
+    await this.ctx.storage.put("auth", d);
+    const mail = loginMail(code, `https://plonkadonk.netdot.dk/l/${key}/${token}${en ? "?en" : ""}`, en);
+    try {
+      await this.env.EMAIL.send({ to: email, from: MAIL_FROM, subject: mail.subject, html: mail.html, text: mail.text });
+    } catch (e) {
+      console.log(JSON.stringify({ fejl: "mail", kode: (e as { code?: string }).code ?? String(e) }));
+      return { error: en ? "The email could not be sent. Check the address." : "Mailen kunne ikke sendes. Tjek adressen." };
+    }
+    return { ok: true };
+  }
+
+  /// Tjek kode eller token. Lykkes det, gives profilens id og hemmelighed.
+  async verify(email: string, proof: { code?: string; token?: string }, user: string | null, name: string, en: boolean) {
+    const d = await this.load(email);
+    const p = d.pending;
+    const wrong = en ? "The code is wrong or too old. Ask for a new email." : "Koden er forkert eller for gammel. Bed om en ny mail.";
+    if (!p || Date.now() > p.expires || p.attempts >= 5) return { error: wrong };
+    const ok = proof.token
+      ? proof.token === p.token
+      : !!proof.code && (await sha256Hex(proof.code.replace(/\D/g, ""))) === p.codeHash;
+    if (!ok) {
+      p.attempts += 1;
+      await this.ctx.storage.put("auth", d);
+      return { error: wrong };
+    }
+    delete d.pending;
+    // Kendt e-mail: den gamle profil. Ny e-mail: telefonens profil – eller en ny.
+    let userId = d.userId;
+    if (!userId) {
+      userId = user ?? p.claimUser;
+      if (!userId) {
+        for (let i = 0; i < 5 && !userId; i++) {
+          const id = newCode(7);
+          if (await this.env.USER.get(this.env.USER.idFromName(id)).init(id, cleanName(name))) userId = id;
+        }
+        if (!userId) return { error: en ? "Something went wrong. Try again." : "Noget gik galt. Prøv igen." };
+      }
+      d.userId = userId;
+      await this.env.USER.get(this.env.USER.idFromName(userId)).setEmail(email);
+    }
+    await this.ctx.storage.put("auth", d);
+    const creds = await this.env.USER.get(this.env.USER.idFromName(userId)).loginCredentials();
+    if (!creds) return { error: en ? "The profile no longer exists." : "Profilen findes ikke længere." };
+    return { ...creds, email };
+  }
+
+  async emailFor(): Promise<string | null> {
+    return (await this.ctx.storage.get<AuthData>("auth"))?.email ?? null;
   }
 }

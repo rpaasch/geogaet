@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../areas.dart';
+import '../auth.dart';
 import '../config.dart';
 import '../game_client.dart';
 import '../mascot.dart';
@@ -26,6 +27,7 @@ import '../game_settings.dart';
 import '../places.dart';
 import '../scroll_hint.dart';
 import '../gift.dart';
+import 'email_login.dart';
 import 'friends_board.dart';
 import 'friends_screen.dart';
 import 'profile_screen.dart';
@@ -60,6 +62,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loadTurns();
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
+      // Login-linket fra mailen.
+      final login = AuthApi.linkFromUri(uri);
+      if (login != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _loginLink(login));
+        return;
+      }
       // QR-koden fra "Flyt til ny telefon", scannet med telefonens kamera.
       if (uri.scheme == 'plonkadonk' && uri.host == 'gendan') {
         final restore = ProfileScreen.codeFromScan(uri.toString());
@@ -107,6 +115,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _loadTurns();
+  }
+
+  /// Åbnet fra login-mailen: log ind og gå tilbage til forsiden.
+  Future<void> _loginLink((String, String) link) async {
+    if (!mounted) return;
+    try {
+      final r = await AuthApi.verifyLink(link.$1, link.$2);
+      if (!mounted) return;
+      if (await finishLogin(context, r) && mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        await _reloadName();
+        _loadTurns();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
+  /// "Har du spillet før?" fra velkomsten: log ind med e-mail.
+  Future<void> _welcomeLogin() async {
+    final r = await Navigator.of(context).push<LoginResult>(
+      MaterialPageRoute(builder: (_) => const EmailLoginScreen()),
+    );
+    if (r == null || !mounted) return;
+    await _reloadName();
+    _loadTurns();
   }
 
   /// Easter egg: spørg efter navnet, hvis det mangler, og åbn så gaven.
@@ -331,6 +367,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         .push(MaterialPageRoute(builder: (_) => GameScreen(client: client)));
   }
 
+  /// Svar fra navnedialogen, når man vil logge ind i stedet.
+  static const _loginChoice = '\u0000login';
+
   Future<void> _editName({bool welcome = false}) async {
     final ctrl = TextEditingController(text: _name.text);
     final name = await showDialog<String>(
@@ -343,13 +382,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ? tr('Hej! Hvad er dit fornavn?')
               : tr('Hvad er dit fornavn?'),
         ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          inputFormatters: [LengthLimitingTextInputFormatter(20)],
-          decoration: InputDecoration(hintText: tr('Fornavn')),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: [LengthLimitingTextInputFormatter(20)],
+              decoration: InputDecoration(hintText: tr('Fornavn')),
+              onSubmitted: (v) => Navigator.pop(ctx, v),
+            ),
+            // Ny telefon? Så kan man hente sin gamle profil med det samme.
+            if (welcome) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(ctx, _loginChoice),
+                icon: const Icon(Icons.login_rounded),
+                label: Text(tr('Har du spillet før? Log ind med e-mail')),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -364,6 +418,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
     );
+    if (name == _loginChoice) {
+      await _welcomeLogin();
+      return;
+    }
     if (name == null || name.trim().isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('name', name.trim());

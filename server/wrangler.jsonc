@@ -10,12 +10,15 @@
       { "name": "ROOM", "class_name": "Room" },
       { "name": "LOBBY", "class_name": "Lobby" },
       { "name": "TURN", "class_name": "Turn" },
-      { "name": "USER", "class_name": "User" }
+      { "name": "USER", "class_name": "User" },
+      { "name": "AUTH", "class_name": "Auth" }
     ]
   },
+  "send_email": [{ "name": "EMAIL" }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room", "Lobby"] },
     { "tag": "v2", "new_sqlite_classes": ["Turn"] },
-    { "tag": "v3", "new_sqlite_classes": ["User"] }
+    { "tag": "v3", "new_sqlite_classes": ["User"] },
+    { "tag": "v4", "new_sqlite_classes": ["Auth"] }
   ]
 }
