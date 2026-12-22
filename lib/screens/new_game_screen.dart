@@ -177,7 +177,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
         _OptionCard(
           title: tr('På skift'),
           subtitle: tr(
-            'Du spiller nu, de andre når de har tid – inden for 7 dage. Som brevskak.',
+            'Du spiller nu, de andre når de har tid – inden for 7 dage.',
           ),
           selected: _s.turnBased,
           onTap: () => setState(() => _s = _s.copyWith(turnBased: true)),

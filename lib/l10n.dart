@@ -297,7 +297,8 @@ const _en = <String, String>{
   "Du får et link, du kan sende til nye.":
       "You get a link to send to new players.",
   "Du får et link, du kan sende til dem. Når I har spillet sammen, står de her.": "You get a link to send them. Once you've played together, they'll show up here.",
-  "Du spiller nu, de andre når de har tid – inden for 7 dage. Som brevskak.": "You play now, the others when they have time – within 7 days. Like chess by mail.",
+  "Du spiller nu, de andre når de har tid – inden for 7 dage.":
+      "You play now, the others when they have time – within 7 days.",
   "I spiller nu, på samme tid – fx når I sidder sammen eller ringer. Du sender et link.": "You play now, at the same time – e.g. when you're together or on the phone. You send a link.",
   "Andre spillere": "Other players",
   "Med familie og venner – på skift eller samtidig.":
