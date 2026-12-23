@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'push.dart';
 import 'turns.dart';
 
 /// Tal fra spil med venner (spil på skift og private samtidige spil).
@@ -315,9 +316,15 @@ class FriendsApi {
       throw TurnException(tr('Koden passer ikke til nogen profil.'));
     }
     final prefs = await SharedPreferences.getInstance();
+    final oldId = prefs.getString('user_id');
+    final oldSecret = prefs.getString('user_secret');
+    if (oldId != null && oldSecret != null && oldId != id) {
+      await Push.forget(oldId, oldSecret);
+    }
     await prefs.setString('user_id', id);
     await prefs.setString('user_secret', secret);
     await prefs.remove('email');
+    await Push.register();
     final p = _profile(j);
     await prefs.setString('name', p.name);
     await syncGames(p);

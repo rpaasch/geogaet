@@ -16,6 +16,8 @@ export interface Env {
   TURN: DurableObjectNamespace<Turn>;
   USER: DurableObjectNamespace<User>;
   AUTH: DurableObjectNamespace<Auth>;
+  /// Firebase-tjenestekontoens JSON (secret) – til notifikationer.
+  FCM_SERVICE_ACCOUNT?: string;
   EMAIL: { send(message: Record<string, unknown>): Promise<{ messageId: string }> };
   MAPS_API_KEY: string;
 }
@@ -567,6 +569,100 @@ async function createRoom(env: Env, cfg: Omit<RoomConfig, "code">): Promise<stri
 
 // ---------------------------------------------------------------- Worker
 
+// ---------------------------------------------------------------- notifikationer
+
+/// En telefons adresse til notifikationer (Firebase Cloud Messaging).
+interface PushToken {
+  token: string;
+  platform: string;
+  lang: string;
+  at: number;
+}
+
+/// Tekst på dansk og engelsk – modtagerens telefon bestemmer.
+type PushText = { da: { title: string; body: string }; en: { title: string; body: string } };
+
+let fcmAuth: { token: string; exp: number; project: string } | null = null;
+
+function b64url(data: ArrayBuffer | string): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/// Adgangsbillet til FCM, lavet af tjenestekontoen (gyldig en time, genbruges).
+async function fcmAccess(env: Env): Promise<{ token: string; project: string } | null> {
+  if (!env.FCM_SERVICE_ACCOUNT) return null;
+  if (fcmAuth && fcmAuth.exp > Date.now() + 120_000) return fcmAuth;
+  const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT) as { client_email: string; private_key: string; project_id: string };
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64url(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    }),
+  );
+  const pem = sa.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${claim}`));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${head}.${claim}.${b64url(sig)}`,
+    }),
+  });
+  if (!res.ok) {
+    console.log(JSON.stringify({ fejl: "fcm-login", status: res.status }));
+    return null;
+  }
+  const j = (await res.json()) as { access_token: string; expires_in: number };
+  fcmAuth = { token: j.access_token, exp: Date.now() + j.expires_in * 1000, project: sa.project_id };
+  return fcmAuth;
+}
+
+/// Sender en notifikation til alle en brugers telefoner. Fejler stille.
+async function sendPush(env: Env, uid: string, text: PushText, data: Record<string, string>) {
+  try {
+    const auth = await fcmAccess(env);
+    if (!auth) return;
+    const user = env.USER.get(env.USER.idFromName(uid));
+    const tokens = await user.pushTokens();
+    for (const t of tokens) {
+      const txt = t.lang === "en" ? text.en : text.da;
+      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${auth.project}/messages:send`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${auth.token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            token: t.token,
+            notification: txt,
+            data,
+            android: { priority: "high", notification: { sound: "default", tag: data.code ?? "plonkadonk" } },
+            apns: { payload: { aps: { sound: "default", "thread-id": data.code ?? "plonkadonk" } } },
+          },
+        }),
+      });
+      if (res.status === 404 || res.status === 400) {
+        // Appen er slettet, eller adressen er udløbet: glem den.
+        const body = await res.text();
+        if (/UNREGISTERED|registration token|INVALID_ARGUMENT/i.test(body)) await user.removePushToken(t.token);
+      } else if (!res.ok) {
+        console.log(JSON.stringify({ fejl: "fcm-send", status: res.status }));
+      }
+    }
+  } catch (e) {
+    console.log(JSON.stringify({ fejl: "push", kode: String(e).slice(0, 200) }));
+  }
+}
+
 const VERSIONS_URL = "https://github.com/rpaasch/geogaet/releases/download/versioner/versions.json";
 
 /** Nyeste udgivne version pr. platform, med link til, hvor den hentes. */
@@ -591,7 +687,7 @@ async function latestVersions(): Promise<Record<string, { version: string; url: 
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     // Hjemmesiden på plonkadonk.netdot.dk – filerne ligger i repoets site/-mappe.
@@ -808,6 +904,21 @@ export default {
             ? [env.USER.get(env.USER.idFromName(creator)).addGame({ code, playerId: mine.playerId, token: mine.token })]
             : []),
         ]);
+        // De inviterede venner får en notifikation.
+        const who = cleanName(body.name ?? null);
+        for (const f of invited) {
+          ctx.waitUntil(
+            sendPush(
+              env,
+              f.id,
+              {
+                da: { title: `${who} vil spille med dig`, body: `Et nyt spil i Plonkadonk venter. Spil nu eller når det passer dig.` },
+                en: { title: `${who} wants to play with you`, body: `A new Plonkadonk game is waiting. Play now or whenever suits you.` },
+              },
+              { code, type: "invite" },
+            ),
+          );
+        }
         return json(mine);
       }
       return json({ error: "Kunne ikke oprette spillet." }, 500);
@@ -823,11 +934,24 @@ export default {
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
     }
-    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games)$/);
+    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push)$/);
     if (userMatch && request.method === "POST") {
       const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const secret = String(body.secret ?? "");
+      if (userMatch[2] === "push") {
+        const token = String(body.token ?? "");
+        if (!token || token.length > 4096) return json({ error: "Ugyldig adresse." }, 400);
+        return json(
+          body.remove === true
+            ? await stub.forgetPushToken(secret, token)
+            : await stub.setPushToken(secret, {
+                token,
+                platform: String(body.platform ?? "").slice(0, 10),
+                lang: body.lang === "en" ? "en" : "da",
+              }),
+        );
+      }
       if (userMatch[2] === "me") {
         return json(await stub.profile(secret, typeof body.name === "string" ? cleanName(body.name) : undefined));
       }
@@ -1524,6 +1648,9 @@ interface TurnGame {
   updated: number;
   /// Resultatet er lagt på scoretavlen.
   recorded?: boolean;
+  /// Spillere, der har fået en notifikation og ikke har kigget siden
+  /// (så de højst får én pr. spil, indtil de åbner det).
+  pushed?: string[];
 }
 
 /// Et spil på skift slettes efter 7 dage uden aktivitet.
@@ -1563,6 +1690,51 @@ export class Turn extends DurableObject<Env> {
   // ---- live: dem, der har spillet åbent, får besked med det samme
   // (Hibernation-API'et: forbindelserne koster intet, mens der er stille).
 
+  /// Notifikation til [to] – dog ikke til dem, der har spillet åbent, har givet
+  /// op eller allerede har fået én, de ikke har kigget på ([final] går igennem).
+  private push(to: TurnPlayer[], text: PushText, type: string, final = false) {
+    const g = this.game!;
+    const here = new Set(this.here());
+    const pushed = new Set(g.pushed ?? []);
+    const targets = to.filter((p) => p.uid && !p.left && !here.has(p.id) && (final || !pushed.has(p.id)));
+    if (targets.length === 0) return;
+    if (!final) {
+      g.pushed = [...pushed, ...targets.map((p) => p.id)];
+      this.ctx.waitUntil(this.ctx.storage.put("game", g));
+    }
+    for (const p of targets) this.ctx.waitUntil(sendPush(this.env, p.uid!, text, { code: g.code, type }));
+  }
+
+  /// Efter et gæt: er spillet slut, får alle resultatet; ellers får de, der nu
+  /// skal gætte, besked om, at det er deres tur.
+  private pushAfterGuess(g: TurnGame, guesser: TurnPlayer) {
+    const others = g.players.filter((p) => p.id !== guesser.id);
+    const current = this.current(g);
+    if (current >= g.locations.length) {
+      const total = (p: TurnPlayer) => g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0);
+      const winner = [...g.players].filter((p) => !p.left).sort((a, b) => total(b) - total(a))[0];
+      this.push(
+        others,
+        {
+          da: { title: "Spillet er slut", body: `${winner?.name ?? ""} vandt. Se, hvor I alle gættede.` },
+          en: { title: "The game is over", body: `${winner?.name ?? ""} won. See where everyone guessed.` },
+        },
+        "finished",
+        true,
+      );
+      return;
+    }
+    const due = others.filter((p) => !g.guesses[current]?.[p.id]);
+    this.push(
+      due,
+      {
+        da: { title: "Din tur i Plonkadonk", body: `${guesser.name} har gættet. Nu er det din tur i runde ${current + 1}.` },
+        en: { title: "Your turn in Plonkadonk", body: `${guesser.name} has guessed. It's your turn in round ${current + 1}.` },
+      },
+      "turn",
+    );
+  }
+
   /// Spillere, der har spillet åbent lige nu.
   private here(except?: WebSocket): string[] {
     const ids = new Set<string>();
@@ -1592,6 +1764,10 @@ export class Turn extends DurableObject<Env> {
     if (!g || !me) return new Response("Ukendt spil", { status: 404 });
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [me.id]);
+    if (g.pushed?.includes(me.id)) {
+      g.pushed = g.pushed.filter((id) => id !== me.id);
+      await this.ctx.storage.put("game", g);
+    }
     this.notify();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -1714,6 +1890,15 @@ export class Turn extends DurableObject<Env> {
     const p: TurnPlayer = { id: String(g.players.length + 1), name, token: newToken(), uid };
     g.players.push(p);
     await this.save();
+    // Den, der startede spillet, får besked om, at en ny er med.
+    this.push(
+      g.players.filter((q) => q.id === "1"),
+      {
+        da: { title: `${name} er med i dit spil`, body: "Åbn spillet – er I der begge, spiller I sammen." },
+        en: { title: `${name} joined your game`, body: "Open the game – if you're both there, you play together." },
+      },
+      "joined",
+    );
     // De andre spilleres profiler, så I kan blive venner.
     const uids = g.players.map((q) => q.uid).filter((u): u is string => !!u);
     return { code: g.code, playerId: p.id, token: p.token, uids };
@@ -1724,6 +1909,11 @@ export class Turn extends DurableObject<Env> {
     if (!g) return { error: "Spillet findes ikke længere." };
     const me = g.players.find((p) => p.token === token);
     if (!me) return { error: "Du er ikke med i dette spil." };
+    if (g.pushed?.includes(me.id)) {
+      // Har kigget: næste ændring må give en ny notifikation.
+      g.pushed = g.pushed.filter((id) => id !== me.id);
+      await this.ctx.storage.put("game", g);
+    }
     const current = this.current(g);
     const total = g.locations.length;
     const myTurn = current < total && !g.guesses[current]?.[me.id];
@@ -1791,6 +1981,7 @@ export class Turn extends DurableObject<Env> {
     g.guesses[round][me.id] = { lat, lng, km, points: points(km, { scaleKm: scale } as Region) };
     await this.recordIfDone(g);
     await this.save();
+    this.pushAfterGuess(g, me);
     return this.view(token);
   }
 
@@ -1830,6 +2021,8 @@ interface UserData {
   h2h?: Record<string, { w: number; l: number; d: number }>;
   /// E-mail, profilen kan hentes med på en ny telefon.
   email?: string;
+  /// Telefoner, der skal have notifikationer (nyeste først, højst 5).
+  push?: PushToken[];
 }
 
 interface Stats {
@@ -1863,6 +2056,32 @@ export class User extends DurableObject<Env> {
     this.data = { id, secret: newToken(), name, friends: [], games: [] };
     await this.save();
     return { id, secret: this.data.secret };
+  }
+
+  async setPushToken(secret: string, t: { token: string; platform: string; lang: string }) {
+    const d = await this.load();
+    if (!d || d.secret !== secret) return { error: "Ukendt bruger." };
+    d.push = [{ ...t, at: Date.now() }, ...(d.push ?? []).filter((p) => p.token !== t.token)].slice(0, 5);
+    await this.save();
+    return { ok: true };
+  }
+
+  async forgetPushToken(secret: string, token: string) {
+    const d = await this.load();
+    if (!d || d.secret !== secret) return { error: "Ukendt bruger." };
+    await this.removePushToken(token);
+    return { ok: true };
+  }
+
+  async removePushToken(token: string) {
+    const d = await this.load();
+    if (!d?.push) return;
+    d.push = d.push.filter((p) => p.token !== token);
+    await this.save();
+  }
+
+  async pushTokens(): Promise<PushToken[]> {
+    return (await this.load())?.push ?? [];
   }
 
   async checkSecret(secret: string): Promise<boolean> {

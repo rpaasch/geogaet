@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'l10n.dart';
+import 'push.dart';
 
 /// Profilen, man får ved at logge ind med e-mail.
 class LoginResult {
@@ -104,10 +105,17 @@ class AuthApi {
   /// Gem profilen på telefonen.
   static Future<void> apply(LoginResult r) async {
     final prefs = await SharedPreferences.getInstance();
+    // Den gamle profil skal ikke længere have notifikationer på denne telefon.
+    final oldId = prefs.getString('user_id');
+    final oldSecret = prefs.getString('user_secret');
+    if (oldId != null && oldSecret != null && oldId != r.id) {
+      await Push.forget(oldId, oldSecret);
+    }
     await prefs.setString('user_id', r.id);
     await prefs.setString('user_secret', r.secret);
     await prefs.setString('name', r.name);
     await prefs.setString('email', r.email);
     await prefs.setBool('asked_name', true);
+    await Push.register();
   }
 }

@@ -21,6 +21,7 @@ import '../config.dart';
 import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
+import '../push.dart';
 import '../turns.dart';
 import '../update_check.dart';
 import '../dialogs.dart';
@@ -59,13 +60,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// En nyere version, der kan hentes (vises som en lille linje).
   UpdateInfo? _update;
+  StreamSubscription<String>? _pushTaps;
+
+  /// Åbn spillet med [code] (fra en notifikation). Står det ikke på listen
+  /// endnu (en ny invitation), hentes listen først.
+  Future<void> _openCode(String code) async {
+    TurnRef? find() =>
+        _turns.where((t) => t.$1.code == code.toUpperCase()).firstOrNull?.$1;
+    var ref = find();
+    if (ref == null) {
+      await _loadTurns();
+      ref = find();
+    }
+    if (ref != null && mounted) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await _openTurn(ref);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadTurns();
+    _loadTurns().then((_) {
+      // Blev appen åbnet fra en notifikation, går vi direkte til spillet.
+      final code = Push.takeInitialCode();
+      if (code != null) _openCode(code);
+    });
     _checkUpdate();
+    _pushTaps = Push.opened.listen(_openCode);
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
       // Login-linket fra mailen.
@@ -114,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _links?.cancel();
+    _pushTaps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -358,6 +382,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
+      // Nu giver det mening at spørge om notifikationer: "din tur" osv.
+      await Push.askOnce();
+      if (!mounted) return;
       // Skal der også inviteres nye, åbner spillet del-menuen, når det vises.
       await _openTurn(ref, share: shareLink);
     } catch (e) {
@@ -499,6 +526,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final ref =
             existing ??
             await TurnApi.join(code.trim(), _name.text.trim(), user: c.user);
+        await Push.askOnce();
         if (mounted) await _openTurn(ref);
       } catch (e) {
         if (!mounted) return;
