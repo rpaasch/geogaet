@@ -79,6 +79,28 @@ class TurnRound {
   final List<TurnGuess> guesses;
 }
 
+/// En hurtig reaktion i et spil (fast emoji, ingen fri tekst).
+class TurnReaction {
+  const TurnReaction(this.id, this.from, this.name, this.round, this.kind);
+  final int id;
+  final String from;
+  final String name;
+  final int round;
+  final String kind;
+
+  static TurnReaction? fromJson(Map<String, dynamic> j) {
+    final id = j['id'], from = j['from'], r = j['r'];
+    if (id is! num || from is! String || r is! String) return null;
+    return TurnReaction(
+      id.toInt(),
+      from,
+      (j['name'] as String?) ?? '',
+      (j['round'] as num?)?.toInt() ?? 0,
+      r,
+    );
+  }
+}
+
 class TurnState {
   TurnState({
     required this.code,
@@ -94,7 +116,11 @@ class TurnState {
     required this.players,
     required this.history,
     this.updated,
+    this.reactions = const [],
   });
+
+  /// De seneste hurtige reaktioner (nyeste sidst).
+  final List<TurnReaction> reactions;
 
   /// Sidste aktivitet. Spillet slettes 7 dage efter.
   final DateTime? updated;
@@ -148,6 +174,7 @@ class TurnState {
       panoId: panoId,
       updated: updated,
       history: history,
+      reactions: reactions,
       players: [
         for (final p in players)
           TurnPlayer(
@@ -217,6 +244,11 @@ class TurnState {
               here: here.contains(p['id']),
             ),
           )
+          .toList(),
+      reactions: ((j['reactions'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(TurnReaction.fromJson)
+          .whereType<TurnReaction>()
           .toList(),
       history: (j['history'] as List).cast<Map<String, dynamic>>().map((h) {
         final t = h['truth'] as Map<String, dynamic>;
@@ -350,6 +382,16 @@ class TurnApi {
     if (j['error'] != null && j['error'] != 'Spillet findes ikke længere.') {
       throw TurnException(j['error'] as String);
     }
+  }
+
+  static Future<TurnState> react(TurnRef ref, String kind) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/react'),
+          body: jsonEncode({'token': ref.token, 'r': kind}),
+        )
+        .timeout(const Duration(seconds: 15));
+    return TurnState.fromJson(_decode(r));
   }
 
   static Future<TurnState> guess(

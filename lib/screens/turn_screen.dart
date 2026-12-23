@@ -19,6 +19,105 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   String? _error;
   bool _busy = false;
   Timer? _poll;
+
+  /// Den nyeste reaktion, vi har vist (null: ikke hentet endnu).
+  int? _seenReaction;
+  bool _reacting = false;
+
+  /// Nye reaktioner fra de andre vises kort nederst på skærmen.
+  void _showNewReactions(TurnState s) {
+    final seen = _seenReaction;
+    _seenReaction = s.reactions.isEmpty ? 0 : s.reactions.last.id;
+    if (seen == null) return; // første hentning: ingen gamle beskeder
+    final fresh = s.reactions.where((r) => r.id > seen && r.from != s.me);
+    for (final r in fresh) {
+      final k = ReactionKind.byId(r.kind);
+      if (k == null) continue;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 3),
+          content: Text(
+            tr('{name}: {emoji} {text}', {
+              'name': r.name,
+              'emoji': k.emoji,
+              'text': k.text,
+            }),
+            style: const TextStyle(fontSize: 17),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _react(ReactionKind k) async {
+    if (_reacting) return;
+    setState(() => _reacting = true);
+    try {
+      final s = await TurnApi.react(widget.ref, k.id);
+      if (!mounted) return;
+      _seenReaction = s.reactions.isEmpty ? 0 : s.reactions.last.id;
+      setState(() => _state = s);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _reacting = false);
+    }
+  }
+
+  /// Hurtige reaktioner: faste emojis, ingen fri tekst.
+  List<Widget> _reactions(TurnState s) {
+    final recent = s.reactions.reversed.take(4).toList();
+    return [
+      const SizedBox(height: 24),
+      Text(
+        tr('Reaktioner'),
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: Kort.ink,
+        ),
+      ),
+      const SizedBox(height: 8),
+      for (final r in recent)
+        if (ReactionKind.byId(r.kind) case final k?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              tr('{name}: {emoji} {text}', {
+                'name': r.from == s.me ? tr('Dig') : r.name,
+                'emoji': k.emoji,
+                'text': k.text,
+              }),
+              style: TextStyle(fontSize: 16, color: Kort.inkSoft),
+            ),
+          ),
+      const SizedBox(height: 6),
+      Semantics(
+        label: tr('Send en reaktion'),
+        container: true,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final k in ReactionKind.all)
+              ActionChip(
+                onPressed: _reacting ? null : () => _react(k),
+                avatar: Text(k.emoji, style: const TextStyle(fontSize: 18)),
+                label: Text(k.text),
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Kort.ink,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
   Timer? _soon;
   late final TurnLive _live;
 
@@ -74,6 +173,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     try {
       final s = await TurnApi.view(widget.ref);
       if (!mounted) return;
+      _showNewReactions(s);
       setState(() {
         _state = s;
         _error = null;
@@ -275,6 +375,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 10),
                         ..._standings(s),
+                        if (s.players.length > 1 && !s.waitingForPlayers)
+                          ..._reactions(s),
                         if (s.history.isNotEmpty) ...[
                           const SizedBox(height: 20),
                           Text(

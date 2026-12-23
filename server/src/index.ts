@@ -985,7 +985,7 @@ export default {
         return json(await stub.profile(secret));
       }
     }
-    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave)?$/);
+    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave|\/react)?$/);
     if (turnMatch) {
       const stub = env.TURN.get(env.TURN.idFromName(turnMatch[1].toUpperCase()));
       if (request.method === "GET") {
@@ -1010,6 +1010,9 @@ export default {
         // Spillet fjernes fra ens profil, så det ikke kommer tilbage ved gendannelse.
         for (const uid of res.uids) await env.USER.get(env.USER.idFromName(uid)).removeGame(turnMatch[1].toUpperCase());
         return json({ ok: true, deleted: res.deleted });
+      }
+      if (turnMatch[2] === "/react" && request.method === "POST") {
+        return json(await stub.react(String(body.token ?? ""), String(body.r ?? "")));
       }
       if (turnMatch[2] === "/guess" && request.method === "POST") {
         return json(
@@ -1651,7 +1654,28 @@ interface TurnGame {
   /// Spillere, der har fået en notifikation og ikke har kigget siden
   /// (så de højst får én pr. spil, indtil de åbner det).
   pushed?: string[];
+  /// Hurtige reaktioner (faste emojis – ingen fri tekst), nyeste sidst.
+  reactions?: Reaction[];
 }
+
+interface Reaction {
+  id: number;
+  from: string;
+  round: number;
+  r: ReactionKind;
+  at: number;
+}
+
+/// De faste reaktioner. Der kan ikke skrives fri tekst, så intet at holde opsyn med.
+const REACTIONS = {
+  clap: { emoji: "👏", da: "Godt gået!", en: "Well done!" },
+  haha: { emoji: "😂", da: "Haha!", en: "Haha!" },
+  wow: { emoji: "😮", da: "Wow!", en: "Wow!" },
+  lucky: { emoji: "🍀", da: "Heldig!", en: "Lucky!" },
+  close: { emoji: "🔥", da: "Tæt på!", en: "So close!" },
+  ouch: { emoji: "🫣", da: "Av!", en: "Ouch!" },
+} as const;
+type ReactionKind = keyof typeof REACTIONS;
 
 /// Et spil på skift slettes efter 7 dage uden aktivitet.
 const TURN_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -1934,6 +1958,14 @@ export class Turn extends DurableObject<Env> {
       updated: g.updated,
       // Spillere, der har spillet åbent lige nu.
       here: this.here(),
+      // De seneste hurtige reaktioner (nyeste sidst).
+      reactions: (g.reactions ?? []).slice(-10).map((x) => ({
+        id: x.id,
+        from: x.from,
+        name: g.players.find((p) => p.id === x.from)?.name ?? "",
+        round: x.round,
+        r: x.r,
+      })),
       players: g.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -1982,6 +2014,36 @@ export class Turn extends DurableObject<Env> {
     await this.recordIfDone(g);
     await this.save();
     this.pushAfterGuess(g, me);
+    return this.view(token);
+  }
+
+  /// En hurtig reaktion fra [token]. Højst 3 pr. spiller pr. runde og ikke
+  /// oftere end hvert 3. sekund, så ingen kan spamme de andre.
+  async react(token: string, kind: string) {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    if (!(kind in REACTIONS)) return { error: "Ukendt reaktion." };
+    const r = kind as ReactionKind;
+    const list = (g.reactions ??= []);
+    const round = Math.min(this.current(g), g.locations.length - 1);
+    const mine = list.filter((x) => x.from === me.id);
+    const last = mine[mine.length - 1];
+    if (last && Date.now() - last.at < 3000) return this.view(token);
+    if (mine.filter((x) => x.round === round).length >= 3) return this.view(token);
+    list.push({ id: (list[list.length - 1]?.id ?? 0) + 1, from: me.id, round, r, at: Date.now() });
+    g.reactions = list.slice(-30);
+    await this.save();
+    const info = REACTIONS[r];
+    this.push(
+      g.players.filter((p) => p.id !== me.id),
+      {
+        da: { title: `${me.name} ${info.emoji}`, body: `${info.da} – i jeres spil i Plonkadonk.` },
+        en: { title: `${me.name} ${info.emoji}`, body: `${info.en} – in your Plonkadonk game.` },
+      },
+      "reaction",
+    );
     return this.view(token);
   }
 
