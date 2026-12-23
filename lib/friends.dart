@@ -102,6 +102,28 @@ class Profile {
   final List<TurnRef> games;
 }
 
+/// Navne er frit valgt, så to venner kan hedde det samme – eller det samme
+/// som en selv. Så får de de første tegn af deres vennekode bag navnet
+/// ("Maja · K7Q"), så man kan se forskel. Koden er det, der skiller dem ad.
+List<Friend> distinctNames(String myName, List<Friend> friends) {
+  String key(String n) => n.trim().toLowerCase();
+  final count = <String, int>{key(myName): 1};
+  for (final f in friends) {
+    count[key(f.name)] = (count[key(f.name)] ?? 0) + 1;
+  }
+  return [
+    for (final f in friends)
+      (count[key(f.name)] ?? 0) > 1
+          ? Friend(
+              f.id,
+              '${f.name} · ${f.id.substring(0, 3)}',
+              stats: f.stats,
+              h2h: f.h2h,
+            )
+          : f,
+  ];
+}
+
 /// Ens egen spiller på serveren: en fast vennekode (id) og en hemmelighed.
 /// Oprettes første gang, man har brug for den, og gemmes på telefonen.
 class FriendsApi {
@@ -135,17 +157,20 @@ class FriendsApi {
   static Profile _profile(Map<String, dynamic> j) => Profile(
     j['id'] as String,
     j['name'] as String,
-    (j['friends'] as List)
-        .cast<Map<String, dynamic>>()
-        .map(
-          (f) => Friend(
-            f['id'] as String,
-            f['name'] as String,
-            stats: Stats.fromJson(f['stats']),
-            h2h: HeadToHead.fromJson(f['h2h']),
-          ),
-        )
-        .toList(),
+    distinctNames(
+      j['name'] as String,
+      (j['friends'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (f) => Friend(
+              f['id'] as String,
+              f['name'] as String,
+              stats: Stats.fromJson(f['stats']),
+              h2h: HeadToHead.fromJson(f['h2h']),
+            ),
+          )
+          .toList(),
+    ),
     (j['games'] as List)
         .cast<Map<String, dynamic>>()
         .map(TurnRef.fromJson)

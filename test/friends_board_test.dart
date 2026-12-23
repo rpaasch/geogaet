@@ -65,4 +65,19 @@ void main() {
     expect(formatPoints(151230), '151.230');
     expect(formatPoints(999), '999');
   });
+
+  test('venner med samme navn får en del af vennekoden bag navnet', () {
+    final list = distinctNames('Rasmus', [
+      Friend('K7QABCD', 'Maja'),
+      Friend('2MQ4HFV', 'maja'),
+      Friend('XYZ1234', 'Line'),
+      Friend('RAS9999', 'Rasmus'),
+    ]);
+    expect(list.map((f) => f.name), [
+      'Maja · K7Q',
+      'maja · 2MQ',
+      'Line',
+      'Rasmus · RAS',
+    ]);
+  });
 }

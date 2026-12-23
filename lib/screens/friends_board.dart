@@ -27,7 +27,10 @@ String headToHeadText(Friend f) {
     'w': h.wins,
     'l': h.losses,
   });
-  return h.draws == 0 ? base : '$base ${tr('({n} uafgjort)', {'n': h.draws})}';
+  // Stillingen ("2–1") må ikke deles over to linjer.
+  final score = '${h.wins}–${h.losses}';
+  final kept = base.replaceAll(score, score.replaceAll('–', '\u2060–\u2060'));
+  return h.draws == 0 ? kept : '$kept ${tr('({n} uafgjort)', {'n': h.draws})}';
 }
 
 /// En række på tavlen: mig selv eller en ven.
