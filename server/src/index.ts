@@ -256,7 +256,7 @@ const REGIONS: Record<string, Region> = {
     scaleKm: 300,
   },
   cities: {
-    name: "Hovedstæder",
+    name: "Storbyer",
     boxes: [
       [55.626, 55.726, 12.498, 12.638, 1], // København
       [59.279, 59.379, 17.999, 18.139, 1], // Stockholm
