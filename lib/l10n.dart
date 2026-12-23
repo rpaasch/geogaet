@@ -33,7 +33,7 @@ String trJoin(List<String> names) {
 const _en = <String, String>{
   // regioner
   'Danmark': 'Denmark',
-  'Storbyer': 'Big cities',
+  'Hovedstæder': 'Capitals',
   'Europa': 'Europe',
   'Verden': 'World',
   'Hele verden': 'Whole world',
@@ -197,7 +197,7 @@ const _en = <String, String>{
       "You play at the same time. You get a link to send them.",
   "Mod andre, der spiller lige nu. Altid 5 runder med 90 sekunder.":
       "Against others playing right now. Always 5 rounds of 90 seconds.",
-  "Tilfældige modspillere findes kun i Danmark, Storbyer, Europa og Verden.": "Random opponents are only available in Denmark, Big cities, Europe and World.",
+  "Tilfældige modspillere findes kun i Danmark, Hovedstæder, Europa og Verden.": "Random opponents are only available in Denmark, Capitals, Europe and World.",
   "{n} runder": "{n} rounds",
   "Fri tid": "No limit",
   "Start": "Start",
@@ -456,7 +456,7 @@ const _en = <String, String>{
   'Dit navn': 'Your name',
   'Annullér': 'Cancel',
   'Gem': 'Save',
-  'Tilfældige modspillere findes kun i Danmark, Storbyer, Europa og Verden. Opret et spil med venner for at spille i dine egne områder.': 'Random opponents are only available in Denmark, Big cities, Europe and World. Create a game with friends to play in your own areas.',
+  'Tilfældige modspillere findes kun i Danmark, Hovedstæder, Europa og Verden. Opret et spil med venner for at spille i dine egne områder.': 'Random opponents are only available in Denmark, Capitals, Europe and World. Create a game with friends to play in your own areas.',
   'Deltag med kode': 'Join with a code',
   'Deltag': 'Join',
   'Hvor i verden står du?': 'Where in the world are you?',
