@@ -20,7 +20,8 @@ class NewGameChoice {
   /// Åbn del-menuen med et link, når spillet er oprettet.
   final bool shareLink;
 
-  bool get turnBased => mode == NewGameMode.friends && settings.turnBased;
+  /// Spil med venner er altid "på skift" – og live, når I er der samtidig.
+  bool get turnBased => mode == NewGameMode.friends;
 }
 
 /// "Nyt spil": hvem, hvor og hvor længe – og så Start.
@@ -59,7 +60,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
     _ => NewGameMode.solo,
   };
   bool get _random => _mode == NewGameMode.random;
-  bool get _turn => _mode == NewGameMode.friends && _s.turnBased;
+  bool get _turn => _mode == NewGameMode.friends;
 
   @override
   void initState() {
@@ -143,9 +144,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
       switch (_mode) {
         NewGameMode.solo => tr('Alene'),
         NewGameMode.random => tr('Mod andre spillere'),
-        NewGameMode.friends when !_s.turnBased => tr('Samtidig'),
-        _ when names.isEmpty => tr('På skift'),
-        _ => tr('På skift med {names}', {'names': names.join(', ')}),
+        _ when names.isEmpty => tr('Med venner'),
+        _ => tr('Med {names}', {'names': trJoin(names)}),
       },
       where,
       if (_random)
@@ -164,36 +164,9 @@ class _NewGameScreenState extends State<NewGameScreen> {
   String get _startLabel => switch (_mode) {
     NewGameMode.solo => tr('Start'),
     NewGameMode.random => tr('Find modspillere'),
-    NewGameMode.friends when !_s.turnBased => tr('Start og invitér'),
     _ when _picked.isEmpty || _shareLink => tr('Start og invitér'),
-    _ => tr('Start spil på skift'),
+    _ => tr('Start spillet'),
   };
-
-  Widget _how() => _Section(
-    title: tr('Hvordan?'),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _OptionCard(
-          title: tr('På skift'),
-          subtitle: tr(
-            'Du spiller nu, de andre når de har tid – inden for 7 dage.',
-          ),
-          selected: _s.turnBased,
-          onTap: () => setState(() => _s = _s.copyWith(turnBased: true)),
-        ),
-        const SizedBox(height: 8),
-        _OptionCard(
-          title: tr('Samtidig'),
-          subtitle: tr(
-            'I spiller nu, på samme tid – fx når I sidder sammen eller ringer. Du sender et link.',
-          ),
-          selected: !_s.turnBased,
-          onTap: () => setState(() => _s = _s.copyWith(turnBased: false)),
-        ),
-      ],
-    ),
-  );
 
   Widget _whoJoins() {
     final friends = _friends;
@@ -362,7 +335,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
             child: Text(switch (_mode) {
               NewGameMode.solo => tr('Spil i dit eget tempo.'),
               NewGameMode.friends => tr(
-                'Med familie og venner – på skift eller samtidig.',
+                'Med familie og venner. Er I her samtidig, spiller I sammen – ellers tager de deres tur, når de har tid.',
               ),
               NewGameMode.random => tr(
                 'Mod nogen, du ikke kender, der spiller lige nu – 5 runder à 90 sekunder.',
@@ -372,7 +345,6 @@ class _NewGameScreenState extends State<NewGameScreen> {
         ],
       ),
     );
-    final how = _mode == NewGameMode.friends ? _how() : null;
     final joins = _turn ? _whoJoins() : null;
     final where = _Section(
       title: tr('Hvor?'),
@@ -485,8 +457,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
               ),
             );
             if (wide) {
-              // Bred skærm: hvem og hvordan til venstre; hvem der skal med,
-              // hvor og hvor længe til højre – med hver sin scroll.
+              // Bred skærm: hvem (og hvilke venner) til venstre; hvor og hvor
+              // længe til højre – med hver sin scroll.
               return Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1000),
@@ -495,7 +467,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                     children: [
                       Expanded(
                         child: scroll(
-                          how == null ? [who, ?howLong] : [who, how],
+                          joins == null ? [who, ?howLong] : [who, joins],
                         ),
                       ),
                       Expanded(
@@ -503,9 +475,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                           children: [
                             Expanded(
                               child: scroll(
-                                how == null
-                                    ? [where]
-                                    : [?joins, where, ?howLong],
+                                joins == null ? [where] : [where, ?howLong],
                               ),
                             ),
                             Padding(
@@ -525,9 +495,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Column(
                   children: [
-                    Expanded(
-                      child: scroll([who, ?how, ?joins, where, ?howLong]),
-                    ),
+                    Expanded(child: scroll([who, ?joins, where, ?howLong])),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                       child: start,
@@ -537,79 +505,6 @@ class _NewGameScreenState extends State<NewGameScreen> {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-/// Et stort valg med titel og forklaring (fx Samtidig / På skift).
-class _OptionCard extends StatelessWidget {
-  const _OptionCard({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: selected ? Kort.ink : Colors.white.withValues(alpha: 0.7),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: selected ? Kort.ink : Kort.ink.withValues(alpha: 0.2),
-            width: 1.5,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  color: selected ? Kort.pin : Kort.inkSoft,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: selected ? Kort.paper : Kort.ink,
-                        ),
-                      ),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: selected ? Kort.land : Kort.inkSoft,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

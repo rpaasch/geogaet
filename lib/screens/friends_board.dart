@@ -41,7 +41,8 @@ class BoardRow {
   bool get isMe => friend == null;
 }
 
-/// Rækkerne sorteret efter gennemsnit pr. spil (flest spil ved lige snit).
+/// Rækkerne sorteret efter gennemsnit pr. runde (flest spil ved lige snit).
+/// Under [Stats.minGames] spil står man nederst, til man har spillet nok.
 /// Kun venner, der har spillet med nogen, kommer med – og altid en selv.
 List<BoardRow> boardRows(Profile p) {
   final rows = [
@@ -50,6 +51,8 @@ List<BoardRow> boardRows(Profile p) {
       if (f.stats.games > 0) BoardRow(name: f.name, stats: f.stats, friend: f),
   ];
   rows.sort((a, b) {
+    if (a.stats.ranked != b.stats.ranked) return a.stats.ranked ? -1 : 1;
+    if (!a.stats.ranked) return b.stats.games.compareTo(a.stats.games);
     final c = b.stats.average.compareTo(a.stats.average);
     return c != 0 ? c : b.stats.games.compareTo(a.stats.games);
   });
@@ -58,7 +61,7 @@ List<BoardRow> boardRows(Profile p) {
 
 /// Den ven, der ligger lavest – den, appen foreslår at udfordre.
 Friend? lowestFriend(Profile p) {
-  final rows = boardRows(p).where((r) => !r.isMe).toList();
+  final rows = boardRows(p).where((r) => !r.isMe && r.stats.ranked).toList();
   return rows.isEmpty ? null : rows.last.friend;
 }
 
@@ -127,10 +130,8 @@ class FriendsBoard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 hasGames
-                    ? tr('Point i gennemsnit pr. spil med venner')
-                    : tr(
-                        'Spil på skift eller samtidig med venner – så kommer I på tavlen.',
-                      ),
+                    ? tr('Point i gennemsnit pr. runde med venner')
+                    : tr('Spil med venner – så kommer I på tavlen.'),
                 style: TextStyle(color: Kort.inkSoft, fontSize: 14),
               ),
               if (hasGames) ...[
@@ -184,6 +185,8 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = row.stats;
+    // Uden nok spil har man ingen plads endnu – kun en streg.
+    final place = row.stats.ranked ? this.place : 0;
     final medal = switch (place) {
       1 => const Color(0xFFD4A017),
       2 => const Color(0xFF9AA5AE),
@@ -194,10 +197,10 @@ class _Row extends StatelessWidget {
       radius: 15,
       backgroundColor: medal,
       child: Text(
-        '$place',
+        place == 0 ? '–' : '$place',
         style: TextStyle(
           fontWeight: FontWeight.w800,
-          color: place <= 3 ? Colors.white : Kort.ink,
+          color: place >= 1 && place <= 3 ? Colors.white : Kort.ink,
         ),
       ),
     );
@@ -210,15 +213,24 @@ class _Row extends StatelessWidget {
       ),
     );
     final details = Text(
-      tr('{games} spil – {wins} sejre – {points} point i alt', {
-        'games': s.games,
-        'wins': s.wins,
-        'points': formatPoints(s.points),
-      }),
+      !s.ranked
+          ? (s.games == 1
+                ? tr('1 spil – kommer med efter {n}', {'n': Stats.minGames})
+                : tr('{games} spil – kommer med efter {n}', {
+                    'games': s.games,
+                    'n': Stats.minGames,
+                  }))
+          : tr('{games} spil – {wins} – {points} point i alt', {
+              'games': s.games,
+              'wins': s.wins == 1
+                  ? tr('1 sejr')
+                  : tr('{n} sejre', {'n': s.wins}),
+              'points': formatPoints(s.points),
+            }),
       style: TextStyle(color: Kort.inkSoft, fontSize: 13),
     );
     final score = Text(
-      formatPoints(s.average),
+      s.ranked ? formatPoints(s.average) : '–',
       style: const TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w800,

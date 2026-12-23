@@ -2,6 +2,7 @@
 //
 //  POST /api/rooms            {region}          -> {code}      (spil med venner / alene)
 //  GET  /ws/room/:code?name=                    -> WebSocket   (deltag i et rum)
+//  GET  /ws/turn/:code?token=                   -> WebSocket   (live-besked, når et spil med venner ændrer sig)
 //  GET  /ws/quick?name=&region=                 -> WebSocket   (find tilfældige modspillere)
 //
 // Serveren vælger stederne via Street View Metadata (gratis) og regner point ud,
@@ -894,6 +895,12 @@ export default {
       return json({ error: "Ikke fundet" }, 404);
     }
 
+    const turnWs = url.pathname.match(/^\/ws\/turn\/([A-Za-z0-9]{6})$/);
+    if (turnWs) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+      return env.TURN.get(env.TURN.idFromName(turnWs[1].toUpperCase())).fetch(request);
+    }
+
     const roomMatch = url.pathname.match(/^\/ws\/room\/([A-Za-z0-9]{4,8})$/);
     if (roomMatch) {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
@@ -1451,7 +1458,11 @@ export class Room extends DurableObject<Env> {
       try {
         await recordResults(
           this.env,
-          [...this.players.values()].map((p) => ({ uid: p.uid, total: p.score })),
+          [...this.players.values()].map((p) => ({
+            uid: p.uid,
+            total: p.score,
+            rounds: this.config?.rounds ?? this.locations.length,
+          })),
         );
       } catch {}
     }
@@ -1470,7 +1481,7 @@ export class Room extends DurableObject<Env> {
 
 /// Gemmer resultatet af et spil med venner hos hver spiller med en profil:
 /// samlet pointtal, antal spil og sejre, og indbyrdes sejre/nederlag.
-async function recordResults(env: Env, players: { uid?: string; total: number }[]) {
+async function recordResults(env: Env, players: { uid?: string; total: number; rounds: number }[]) {
   if (players.length < 2) return;
   const best = Math.max(...players.map((p) => p.total));
   await Promise.all(
@@ -1479,6 +1490,7 @@ async function recordResults(env: Env, players: { uid?: string; total: number }[
       .map((p) =>
         env.USER.get(env.USER.idFromName(p.uid!)).recordGame({
           points: p.total,
+          rounds: p.rounds,
           won: p.total === best,
           opponents: players
             .filter((o) => o.uid && o.uid !== p.uid)
@@ -1545,6 +1557,56 @@ export class Turn extends DurableObject<Env> {
     this.game!.updated = Date.now();
     await this.ctx.storage.put("game", this.game!);
     await this.ctx.storage.setAlarm(Date.now() + TURN_TTL_MS);
+    this.notify();
+  }
+
+  // ---- live: dem, der har spillet åbent, får besked med det samme
+  // (Hibernation-API'et: forbindelserne koster intet, mens der er stille).
+
+  /// Spillere, der har spillet åbent lige nu.
+  private here(except?: WebSocket): string[] {
+    const ids = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
+      for (const tag of this.ctx.getTags(ws)) ids.add(tag);
+    }
+    return [...ids];
+  }
+
+  /// "Noget er ændret – hent spillet igen" til alle, der har det åbent.
+  private notify(except?: WebSocket) {
+    const msg = JSON.stringify({ type: "update", here: this.here(except) });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except) continue;
+      try {
+        ws.send(msg);
+      } catch {}
+    }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+    const g = await this.load();
+    const token = new URL(request.url).searchParams.get("token") ?? "";
+    const me = g?.players.find((p) => p.token === token);
+    if (!g || !me) return new Response("Ukendt spil", { status: 404 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [me.id]);
+    this.notify();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    // Appen sender "ping" for at holde forbindelsen i live.
+    if (message === "ping") ws.send(JSON.stringify({ type: "pong" }));
+  }
+
+  async webSocketClose(ws: WebSocket) {
+    this.notify(ws);
+  }
+
+  async webSocketError(ws: WebSocket) {
+    this.notify(ws);
   }
 
   async alarm() {
@@ -1680,6 +1742,8 @@ export class Turn extends DurableObject<Env> {
       // Panoramaet udleveres kun til den, der skal gætte nu.
       panoId: myTurn ? g.locations[current].panoId : null,
       updated: g.updated,
+      // Spillere, der har spillet åbent lige nu.
+      here: this.here(),
       players: g.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -1740,6 +1804,8 @@ export class Turn extends DurableObject<Env> {
         g.players.map((p) => ({
           uid: p.uid,
           total: g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0),
+          // Runder, spilleren faktisk har spillet (færre, hvis man gav op).
+          rounds: g.guesses.filter((r) => r[p.id]).length,
         })),
       );
     } catch {}
@@ -1770,6 +1836,8 @@ interface Stats {
   games: number;
   wins: number;
   points: number;
+  /// Runder i alt – så spil med 3, 5 og 10 runder kan sammenlignes.
+  rounds?: number;
 }
 
 /// Én spiller med en fast vennekode (= id). Vennerne gemmes begge veje.
@@ -1825,10 +1893,17 @@ export class User extends DurableObject<Env> {
     return { name: d.name, stats: d.stats ?? { games: 0, wins: 0, points: 0 } };
   }
 
-  async recordGame(r: { points: number; won: boolean; opponents: { id: string; outcome: "w" | "l" | "d" }[] }) {
+  async recordGame(r: {
+    points: number;
+    rounds: number;
+    won: boolean;
+    opponents: { id: string; outcome: "w" | "l" | "d" }[];
+  }) {
     const d = await this.load();
     if (!d) return;
-    const s = (d.stats ??= { games: 0, wins: 0, points: 0 });
+    const s = (d.stats ??= { games: 0, wins: 0, points: 0, rounds: 0 });
+    // Ældre tal havde ikke runder med – de regnes som spil á 5 runder.
+    s.rounds = (s.rounds ?? s.games * 5) + Math.max(1, Math.round(r.rounds || 5));
     s.games += 1;
     s.points += Math.max(0, Math.round(r.points));
     if (r.won) s.wins += 1;

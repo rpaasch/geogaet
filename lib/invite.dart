@@ -66,7 +66,7 @@ class Invite {
       [
         if (rounds > 0) tr('{n} runder', {'n': rounds}),
         turnBased
-            ? tr('spil, når det passer dig.')
+            ? tr('spil nu eller når det passer dig.')
             : tr('vi spiller samtidig.'),
       ].join(' – '),
       tr('Tryk her: {url}', {'url': url(code)}),

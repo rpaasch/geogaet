@@ -267,6 +267,16 @@ const _en = <String, String>{
   "Ingen spil i gang. Tryk Nyt spil for at spille alene, med familie og venner eller mod tilfældige.": "No games going. Tap New game to play solo, with family and friends or against random players.",
   "Vis alle spil ({n})": "Show all games ({n})",
   "Version {v} er klar.": "Version {v} is ready.",
+  "{names} er her nu – spil med!": "{names} is here now – join in!",
+  "{names} gætter nu …": "{names} is guessing now …",
+  "Med {names}": "With {names}",
+  "Spil": "Play",
+  "spil nu eller når det passer dig.": "play now or whenever suits you.",
+  "Runde {n} af {m}. {names} er her nu – I spiller den sammen.":
+      "Round {n} of {m}. {names} is here now – you're playing it together.",
+  "Du ser resultatet af runde {n}, så snart {names} har gættet.":
+      "You'll see the result of round {n} as soon as {names} has guessed.",
+  "Er her – gætter runde {n} nu": "Here – guessing round {n} now",
   "Hent": "Get it",
   "Skjul": "Hide",
   "Erstat profilen?": "Replace the profile?",
@@ -304,8 +314,7 @@ const _en = <String, String>{
       "You play now, the others when they have time – within 7 days.",
   "I spiller nu, på samme tid – fx når I sidder sammen eller ringer. Du sender et link.": "You play now, at the same time – e.g. when you're together or on the phone. You send a link.",
   "Andre spillere": "Other players",
-  "Med familie og venner – på skift eller samtidig.":
-      "With family and friends – taking turns or at the same time.",
+  "Med familie og venner. Er I her samtidig, spiller I sammen – ellers tager de deres tur, når de har tid.": "With family and friends. If you're here at the same time, you play together – otherwise they take their turn when they have time.",
   "Mod nogen, du ikke kender, der spiller lige nu – 5 runder à 90 sekunder.": "Against people you don't know who are playing right now – 5 rounds of 90 seconds.",
   "Mod andre spillere kan man kun bruge de faste områder, så Danmark er valgt.": "Against other players only the fixed areas can be used, so Denmark is selected.",
   "Mod andre spillere kan man kun bruge de faste områder.":
@@ -383,12 +392,18 @@ const _en = <String, String>{
   "Dig mod {name}: {w}–{l}": "You vs {name}: {w}–{l}",
   "({n} uafgjort)": "({n} drawn)",
   "Scoretavle med venner": "Leaderboard with friends",
-  "Point i gennemsnit pr. spil med venner":
-      "Average points per game with friends",
-  "Spil på skift eller samtidig med venner – så kommer I på tavlen.": "Play with friends – taking turns or at the same time – and you'll show up here.",
+  "Point i gennemsnit pr. runde med venner":
+      "Average points per round with friends",
+  "Spil med venner – så kommer I på tavlen.":
+      "Play with friends and you'll show up here.",
   "{name} ligger sidst – udfordr {name}!": "{name} is last – challenge {name}!",
-  "{games} spil – {wins} sejre – {points} point i alt":
-      "{games} games – {wins} wins – {points} points in total",
+  "{games} spil – {wins} – {points} point i alt":
+      "{games} games – {wins} – {points} points in total",
+  "1 sejr": "1 win",
+  "{n} sejre": "{n} wins",
+  "1 spil – kommer med efter {n}": "1 game – joins the board after {n}",
+  "{games} spil – kommer med efter {n}":
+      "{games} games – joins the board after {n}",
   "Udfordr {name}": "Challenge {name}",
   "Gem profil med e-mail": "Save profile with email",
   "Log ind med e-mail": "Sign in with email",

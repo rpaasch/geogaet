@@ -230,10 +230,7 @@ void main() {
       await go(tester, 'Med venner');
       await go(tester, 'Line');
       await scrollTop(tester);
-      await shot(tester, '03_venner_paaskift');
-      await go(tester, 'Samtidig');
-      await scrollTop(tester);
-      await shot(tester, '04_venner_samtidig');
+      await shot(tester, '03_venner');
     });
 
     run('tilfaeldige', (tester) async {

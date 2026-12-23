@@ -19,15 +19,33 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   String? _error;
   bool _busy = false;
   Timer? _poll;
+  Timer? _soon;
+  late final TurnLive _live;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
-    // Mens man venter på de andre, kigger vi jævnligt efter, om det er ens tur.
+    // Live: serveren siger til, så snart nogen gætter, kommer med eller går.
+    _live = TurnLive(
+      widget.ref,
+      onUpdate: () {
+        // Flere beskeder lige efter hinanden giver kun én hentning.
+        _soon?.cancel();
+        _soon = Timer(const Duration(milliseconds: 250), () {
+          if (mounted && !_busy) _load();
+        });
+      },
+      onHere: (ids) {
+        final s = _state;
+        if (mounted && s != null) setState(() => _state = s.withHere(ids));
+      },
+    )..start();
+    // Reserve, hvis live-forbindelsen er nede: kig selv efter ændringer.
     _poll = Timer.periodic(const Duration(seconds: 15), (_) {
       final s = _state;
+      if (_live.connected) return;
       if (s != null && !s.myTurn && !s.finished && !_busy) _load();
     });
   }
@@ -36,12 +54,20 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _soon?.cancel();
+    _live.stop();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) {
+      _live.start();
+      _load();
+    } else if (state == AppLifecycleState.paused) {
+      // I baggrunden lukker telefonen alligevel forbindelsen.
+      _live.stop();
+    }
   }
 
   Future<void> _load() async {
@@ -183,7 +209,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     final s = _state;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s?.regionName ?? tr('Spil på skift')),
+        title: Text(s?.regionName ?? tr('Spil med venner')),
         actions: [
           if (s == null || s.finished || s.players.length < 2)
             IconButton(
@@ -288,10 +314,28 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       text = tr('Alle {n} runder er spillet.', {'n': s.rounds});
       mascot = ReactingMascot(happy: won, size: 92);
     } else if (s.myTurn) {
+      final here = trJoin(s.othersHere.map((p) => p.name).toList());
       title = tr('Din tur!');
       text = s.waitingForPlayers
           ? tr('Spil runde 1 nu. Din ven spiller samme sted bagefter.')
+          : here.isNotEmpty
+          ? tr('Runde {n} af {m}. {names} er her nu – I spiller den sammen.', {
+              'n': s.current + 1,
+              'm': s.rounds,
+              'names': here,
+            })
           : tr('Runde {n} af {m}.', {'n': s.current + 1, 'm': s.rounds});
+    } else if (!s.waitingForPlayers &&
+        s.waitingFor.isNotEmpty &&
+        s.waitingFor.every((p) => p.here)) {
+      // De, vi venter på, har spillet åbent: så gætter de lige nu.
+      final names = trJoin(s.waitingFor.map((p) => p.name).toList());
+      title = tr('{names} gætter nu …', {'names': names});
+      text = tr(
+        'Du ser resultatet af runde {n}, så snart {names} har gættet.',
+        {'n': s.current + 1, 'names': names},
+      );
+      mascot = const BouncingMascot(size: 92);
     } else if (s.waitingForPlayers) {
       title = tr('Venter på en ven');
       text = tr(
@@ -441,6 +485,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
               ? tr('Gav op')
               : s.finished
               ? ''
+              : sorted[i].here && !sorted[i].done && sorted[i].id != s.me
+              ? tr('Er her – gætter runde {n} nu', {'n': s.current + 1})
               : sorted[i].done
               ? tr('Har gættet runde {n}', {'n': s.current + 1})
               : tr('Mangler runde {n}', {'n': s.current + 1}),

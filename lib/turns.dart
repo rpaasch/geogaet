@@ -30,10 +30,20 @@ class TurnRef {
 }
 
 class TurnPlayer {
-  TurnPlayer(this.id, this.name, this.total, this.done, {this.left = false});
+  TurnPlayer(
+    this.id,
+    this.name,
+    this.total,
+    this.done, {
+    this.left = false,
+    this.here = false,
+  });
   final String id;
   final String name;
   final int total;
+
+  /// Har spillet åbent lige nu.
+  final bool here;
 
   /// Har givet op.
   final bool left;
@@ -118,6 +128,40 @@ class TurnState {
   List<TurnPlayer> get waitingFor =>
       players.where((p) => !p.done && p.id != me).toList();
 
+  /// De andre, der har spillet åbent lige nu.
+  List<TurnPlayer> get othersHere =>
+      players.where((p) => p.here && p.id != me && !p.left).toList();
+
+  /// Samme spil, men med en ny liste over, hvem der er her (fra live-beskeden).
+  TurnState withHere(Iterable<String> ids) {
+    final set = ids.toSet();
+    return TurnState(
+      code: code,
+      regionId: regionId,
+      regionName: regionName,
+      bbox: bbox,
+      rounds: rounds,
+      current: current,
+      finished: finished,
+      me: me,
+      myTurn: myTurn,
+      panoId: panoId,
+      updated: updated,
+      history: history,
+      players: [
+        for (final p in players)
+          TurnPlayer(
+            p.id,
+            p.name,
+            p.total,
+            p.done,
+            left: p.left,
+            here: set.contains(p.id),
+          ),
+      ],
+    );
+  }
+
   TurnPlayer get mine => players.firstWhere((p) => p.id == me);
 
   /// Kort status til listen på forsiden.
@@ -128,10 +172,17 @@ class TurnState {
           ? tr('Du vandt! 🏆')
           : tr('{name} vandt', {'name': best.first.name});
     }
+    final hereNames = othersHere.map((p) => p.name).toList();
     if (myTurn) {
-      return tr('Din tur · runde {n} af {m}', {'n': current + 1, 'm': rounds});
+      return hereNames.isEmpty
+          ? tr('Din tur · runde {n} af {m}', {'n': current + 1, 'm': rounds})
+          : tr('{names} er her nu – spil med!', {'names': trJoin(hereNames)});
     }
     if (waitingForPlayers) return tr('Venter på, at en ven kommer med');
+    final playing = waitingFor.where((p) => p.here).map((p) => p.name).toList();
+    if (playing.isNotEmpty) {
+      return tr('{names} gætter nu …', {'names': trJoin(playing)});
+    }
     final names = waitingFor.map((p) => p.name).toList();
     return names.isEmpty
         ? tr('Venter …')
@@ -139,6 +190,7 @@ class TurnState {
   }
 
   static TurnState fromJson(Map<String, dynamic> j) {
+    final here = ((j['here'] as List?) ?? const []).cast<String>().toSet();
     return TurnState(
       code: j['code'] as String,
       regionId: j['region'] as String,
@@ -162,6 +214,7 @@ class TurnState {
               p['total'] as int,
               p['done'] as bool,
               left: p['left'] == true,
+              here: here.contains(p['id']),
             ),
           )
           .toList(),

@@ -153,7 +153,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      tr('Spil på skift'),
+                      tr('Spil'),
                       style: const TextStyle(
                         color: Kort.ink,
                         fontWeight: FontWeight.w700,

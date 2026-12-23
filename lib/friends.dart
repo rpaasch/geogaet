@@ -10,13 +10,31 @@ import 'turns.dart';
 
 /// Tal fra spil med venner (spil på skift og private samtidige spil).
 class Stats {
-  const Stats({this.games = 0, this.wins = 0, this.points = 0});
+  const Stats({
+    this.games = 0,
+    this.wins = 0,
+    this.points = 0,
+    this.storedRounds,
+  });
   final int games;
   final int wins;
   final int points;
 
-  /// Gennemsnit pr. spil – så den, der har spillet mest, ikke vinder af sig selv.
-  double get average => games == 0 ? 0 : points / games;
+  /// Runder i alt, som serveren har dem (ældre tal har dem ikke).
+  final int? storedRounds;
+
+  /// Runder i alt. Mangler de, regnes hvert spil som 5 runder.
+  int get rounds => storedRounds ?? games * 5;
+
+  /// Så mange spil skal man have spillet for at komme rigtigt på tavlen.
+  static const minGames = 3;
+
+  /// Er man med i placeringen (ellers står man nederst og venter)?
+  bool get ranked => games >= minGames;
+
+  /// Gennemsnit pr. runde (0–5.000) – så spil med 3, 5 og 10 runder kan
+  /// sammenlignes, og den, der har spillet mest, ikke vinder af sig selv.
+  double get average => rounds == 0 ? 0 : points / rounds;
 
   factory Stats.fromJson(Object? j) {
     final m = j is Map ? j : const {};
@@ -25,6 +43,7 @@ class Stats {
       games: n(m['games']),
       wins: n(m['wins']),
       points: n(m['points']),
+      storedRounds: m['rounds'] is num ? (m['rounds'] as num).toInt() : null,
     );
   }
 }
