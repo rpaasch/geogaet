@@ -9,9 +9,21 @@ import 'version.dart';
 
 /// En nyere version, der kan hentes.
 class UpdateInfo {
-  const UpdateInfo(this.version, this.url);
+  const UpdateInfo(this.version, this.url, {this.build = 0});
   final String version;
+  final int build;
   final Uri url;
+
+  /// Det, der vises: "0.26" eller "0.26 (build 104)", når kun buildet er nyt.
+  String get label {
+    final short = version.endsWith('.0')
+        ? version.substring(0, version.length - 2)
+        : version;
+    return build > 0 && version == appVersion ? '$short (build $build)' : short;
+  }
+
+  /// Nøgle for "skjul beskeden" – så et nyere build viser den igen.
+  String get key => build > 0 ? '$version+$build' : version;
 }
 
 /// Er versionen [a] nyere end [b]? ("0.24.0" mod "0.23.1")
@@ -60,18 +72,24 @@ class UpdateCheck {
       if (entry is! Map) return null;
       final version = entry['version'], url = entry['url'];
       if (version is! String || url is! String) return null;
-      if (!isNewer(version, appVersion)) return null;
+      final build = entry['build'] is num ? (entry['build'] as num).toInt() : 0;
+      // Nyere version – eller samme version med et nyere build.
+      final newer =
+          isNewer(version, appVersion) ||
+          (version == appVersion && appBuild > 0 && build > appBuild);
+      if (!newer) return null;
+      final info = UpdateInfo(version, Uri.parse(url), build: build);
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(_dismissedKey) == version) return null;
-      return UpdateInfo(version, Uri.parse(url));
+      if (prefs.getString(_dismissedKey) == info.key) return null;
+      return info;
     } catch (_) {
       return null;
     }
   }
 
   /// Skjul beskeden, indtil en endnu nyere version kommer.
-  static Future<void> dismiss(String version) async {
+  static Future<void> dismiss(UpdateInfo info) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_dismissedKey, version);
+    await prefs.setString(_dismissedKey, info.key);
   }
 }

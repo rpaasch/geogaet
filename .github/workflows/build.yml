@@ -58,7 +58,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'geogaet' }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --build-number=${{ github.run_number }} $FB_DEFINES
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} $FB_DEFINES
 
       - name: Vis certifikatets SHA-1 (til Google-nøglens app-begrænsning)
         if: env.ANDROID_KEYSTORE_PATH != ''
@@ -75,6 +75,7 @@ jobs:
       - name: Skriv versionen (læses af workflowet "Versioner")
         run: |
           sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml > android-version.txt
+          echo "${{ github.run_number }}" >> android-version.txt
           cat android-version.txt
 
       - uses: actions/upload-artifact@v5
@@ -222,6 +223,7 @@ jobs:
         run: >
           flutter build ios --release --no-codesign
           --build-number=${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY_IOS || secrets.MAPS_API_KEY }}
           $FB_DEFINES
 
@@ -237,6 +239,7 @@ jobs:
         run: >
           flutter build ios --release --config-only --no-codesign
           --build-number=${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --dart-define=MAPS_API_KEY=${{ secrets.MAPS_API_KEY_IOS || secrets.MAPS_API_KEY }}
           $FB_DEFINES
 

@@ -58,7 +58,7 @@ void main() {
       reply = {
         'android': {'version': '99.0.0', 'url': 'x'},
       };
-      await UpdateCheck.dismiss('99.0.0');
+      await UpdateCheck.dismiss(UpdateInfo('99.0.0', Uri.parse('x')));
       expect(await UpdateCheck.check(), isNull);
       reply = {
         'android': {'version': '99.1.0', 'url': 'x'},
@@ -70,5 +70,13 @@ void main() {
       UpdateCheck.client = MockClient((_) async => http.Response('nej', 500));
       expect(await UpdateCheck.check(), isNull);
     });
+  });
+
+  test('nøgle og visning med build-nummer', () {
+    final a = UpdateInfo('0.30.0', Uri.parse('x'), build: 120);
+    expect(a.key, '0.30.0+120');
+    expect(a.label, '0.30');
+    expect(UpdateInfo('0.30.1', Uri.parse('x')).label, '0.30.1');
+    expect(UpdateInfo('0.30.0', Uri.parse('x')).key, '0.30.0');
   });
 }

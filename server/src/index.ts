@@ -18,6 +18,8 @@ export interface Env {
   AUTH: DurableObjectNamespace<Auth>;
   /// Firebase-tjenestekontoens JSON (secret) – til notifikationer.
   FCM_SERVICE_ACCOUNT?: string;
+  /// E-mail, som anmeldte chatbeskeder sendes til (secret).
+  REPORT_TO?: string;
   EMAIL: { send(message: Record<string, unknown>): Promise<{ messageId: string }> };
   MAPS_API_KEY: string;
 }
@@ -666,7 +668,7 @@ async function sendPush(env: Env, uid: string, text: PushText, data: Record<stri
 const VERSIONS_URL = "https://github.com/rpaasch/geogaet/releases/download/versioner/versions.json";
 
 /** Nyeste udgivne version pr. platform, med link til, hvor den hentes. */
-async function latestVersions(): Promise<Record<string, { version: string; url: string }>> {
+async function latestVersions(): Promise<Record<string, { version: string; build: number; url: string }>> {
   const links: Record<string, string> = {
     ios: "https://plonkadonk.netdot.dk/iphone",
     android: "https://plonkadonk.netdot.dk/android",
@@ -675,10 +677,12 @@ async function latestVersions(): Promise<Record<string, { version: string; url: 
     const res = await fetch(VERSIONS_URL, { cf: { cacheTtl: 600, cacheEverything: true } });
     if (!res.ok) return {};
     const data = (await res.json()) as Record<string, unknown>;
-    const out: Record<string, { version: string; url: string }> = {};
+    const out: Record<string, { version: string; build: number; url: string }> = {};
     for (const [platform, url] of Object.entries(links)) {
       const v = data[platform];
-      if (typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v)) out[platform] = { version: v, url };
+      const b = data[`${platform}_build`];
+      if (typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v))
+        out[platform] = { version: v, build: typeof b === "number" ? b : 0, url };
     }
     return out;
   } catch {
@@ -934,11 +938,16 @@ export default {
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
     }
-    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push)$/);
+    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push|block)$/);
     if (userMatch && request.method === "POST") {
       const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const secret = String(body.secret ?? "");
+      if (userMatch[2] === "block") {
+        const uid = String(body.uid ?? "").toUpperCase();
+        if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt spiller." }, 400);
+        return json(await stub.setBlocked(secret, uid, body.block !== false));
+      }
       if (userMatch[2] === "push") {
         const token = String(body.token ?? "");
         if (!token || token.length > 4096) return json({ error: "Ugyldig adresse." }, 400);
@@ -985,7 +994,7 @@ export default {
         return json(await stub.profile(secret));
       }
     }
-    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave|\/react)?$/);
+    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave|\/react|\/chat|\/report)?$/);
     if (turnMatch) {
       const stub = env.TURN.get(env.TURN.idFromName(turnMatch[1].toUpperCase()));
       if (request.method === "GET") {
@@ -1010,6 +1019,12 @@ export default {
         // Spillet fjernes fra ens profil, så det ikke kommer tilbage ved gendannelse.
         for (const uid of res.uids) await env.USER.get(env.USER.idFromName(uid)).removeGame(turnMatch[1].toUpperCase());
         return json({ ok: true, deleted: res.deleted });
+      }
+      if (turnMatch[2] === "/chat" && request.method === "POST") {
+        return json(await stub.chat(String(body.token ?? ""), String(body.text ?? "")));
+      }
+      if (turnMatch[2] === "/report" && request.method === "POST") {
+        return json(await stub.report(String(body.token ?? ""), Number(body.id)));
       }
       if (turnMatch[2] === "/react" && request.method === "POST") {
         return json(await stub.react(String(body.token ?? ""), String(body.r ?? "")));
@@ -1534,6 +1549,7 @@ export class Room extends DurableObject<Env> {
     const pts = points(km, this.region!);
     this.guesses.set(player.id, { lat, lng, km, points: pts });
     player.score += pts;
+    if (player.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(player.uid)).touchPlayed());
     this.broadcast({ type: "guessed", playerId: player.id, count: this.guesses.size });
     if (this.allGuessed()) this.endRound();
   }
@@ -1656,6 +1672,34 @@ interface TurnGame {
   pushed?: string[];
   /// Hurtige reaktioner (faste emojis – ingen fri tekst), nyeste sidst.
   reactions?: Reaction[];
+  /// Spillets chat (nyeste sidst, højst 100 beskeder).
+  chat?: ChatMessage[];
+  /// Anmeldelser sendt fra dette spil (tidspunkter) – mod misbrug af knappen.
+  reports?: number[];
+}
+
+interface ChatMessage {
+  id: number;
+  from: string;
+  text: string;
+  at: number;
+}
+
+/// Ord, der ikke må stå i chatten (dansk og engelsk). Bliver til stjerner.
+/// Bevidst kort: det er et groft filter – anmeld og bloker tager resten.
+const BAD_WORDS = [
+  "fuck", "fucking", "shit", "cunt", "bitch", "nigger", "nigga", "faggot", "retard",
+  "kusse", "fisse", "luder", "bøsserøv", "neger", "perker", "spasser", "mongol", "idiot", "hore",
+  "pikhoved", "lort", "kneppe", "knep", "røvhul", "svans", "pik",
+];
+
+/// Rydder en chatbesked: mellemrum samles, højst 280 tegn, grimme ord bliver til stjerner.
+function cleanChat(text: string): string {
+  let t = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
+  for (const w of BAD_WORDS) {
+    t = t.replace(new RegExp(`(^|[^\\p{L}])(${w})(?=$|[^\\p{L}])`, "giu"), (_m, pre: string, word: string) => pre + "*".repeat(word.length));
+  }
+  return t;
 }
 
 interface Reaction {
@@ -1958,6 +2002,8 @@ export class Turn extends DurableObject<Env> {
       updated: g.updated,
       // Spillere, der har spillet åbent lige nu.
       here: this.here(),
+      // Chatten – uden beskeder fra dem, man har blokeret.
+      chat: await this.chatFor(g, me),
       // De seneste hurtige reaktioner (nyeste sidst).
       reactions: (g.reactions ?? []).slice(-10).map((x) => ({
         id: x.id,
@@ -1969,6 +2015,8 @@ export class Turn extends DurableObject<Env> {
       players: g.players.map((p) => ({
         id: p.id,
         name: p.name,
+        // Vennekoden (til at blokere i chatten); kun hvis spilleren har en profil.
+        uid: p.uid ?? null,
         total: g.guesses.reduce((sum, r) => sum + (r[p.id]?.points ?? 0), 0),
         done: current >= total || !!p.left || !!g.guesses[current]?.[p.id],
         left: !!p.left,
@@ -2014,7 +2062,109 @@ export class Turn extends DurableObject<Env> {
     await this.recordIfDone(g);
     await this.save();
     this.pushAfterGuess(g, me);
+    if (me.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(me.uid)).touchPlayed());
     return this.view(token);
+  }
+
+  /// Chatten, som [me] ser den: de seneste 60 beskeder, minus blokerede.
+  private async chatFor(g: TurnGame, me: TurnPlayer) {
+    const list = (g.chat ?? []).slice(-60);
+    let blocked: string[] = [];
+    if (me.uid && list.length) {
+      try {
+        blocked = await this.env.USER.get(this.env.USER.idFromName(me.uid)).blockedList();
+      } catch {}
+    }
+    return list
+      .filter((m) => {
+        const from = g.players.find((p) => p.id === m.from);
+        return !(from?.uid && blocked.includes(from.uid));
+      })
+      .map((m) => ({
+        id: m.id,
+        from: m.from,
+        name: g.players.find((p) => p.id === m.from)?.name ?? "",
+        text: m.text,
+        at: m.at,
+      }));
+  }
+
+  /// En chatbesked fra [token]. Højst én pr. sekund og 30 pr. 10 minutter.
+  async chat(token: string, text: string) {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    if (me.left) return { error: "Du har forladt spillet." };
+    const t = cleanChat(text);
+    if (!t) return { error: "Skriv en besked." };
+    const list = (g.chat ??= []);
+    const now = Date.now();
+    const mine = list.filter((m) => m.from === me.id);
+    if (mine.length && now - mine[mine.length - 1].at < 1000) return { error: "Vent et øjeblik." };
+    if (mine.filter((m) => now - m.at < 600_000).length >= 30) {
+      return { error: "Du har skrevet mange beskeder. Vent lidt." };
+    }
+    list.push({ id: (list[list.length - 1]?.id ?? 0) + 1, from: me.id, text: t, at: now });
+    g.chat = list.slice(-100);
+    await this.save();
+    const short = t.length > 100 ? t.slice(0, 99) + "…" : t;
+    const others = g.players.filter((p) => p.id !== me.id);
+    // Dem, der har blokeret afsenderen, får ingen notifikation.
+    const targets: TurnPlayer[] = [];
+    for (const p of others) {
+      if (p.uid && me.uid) {
+        try {
+          if ((await this.env.USER.get(this.env.USER.idFromName(p.uid)).blockedList()).includes(me.uid)) continue;
+        } catch {}
+      }
+      targets.push(p);
+    }
+    this.push(targets, { da: { title: me.name, body: short }, en: { title: me.name, body: short } }, "chat");
+    return this.view(token);
+  }
+
+  /// Anmeld en besked: den sendes til Plonkadonks e-mail med spillets kode.
+  async report(token: string, messageId: number) {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    const msg = (g.chat ?? []).find((m) => m.id === messageId);
+    if (!msg) return { error: "Beskeden findes ikke længere." };
+    const now = Date.now();
+    g.reports = (g.reports ?? []).filter((t) => now - t < 3600_000);
+    if (g.reports.length >= 10) return { ok: true };
+    g.reports.push(now);
+    await this.ctx.storage.put("game", g);
+    const from = g.players.find((p) => p.id === msg.from);
+    const lines = [
+      `Anmeldt besked i spil ${g.code}`,
+      ``,
+      `Fra: ${from?.name ?? "?"} (spiller ${msg.from}, profil ${from?.uid ?? "uden"})`,
+      `Anmeldt af: ${me.name} (spiller ${me.id}, profil ${me.uid ?? "uden"})`,
+      `Tidspunkt: ${new Date(msg.at).toISOString()}`,
+      ``,
+      `Besked:`,
+      msg.text,
+    ];
+    // Adressen er en hemmelig værdi på serveren (REPORT_TO) – ikke i det offentlige repo.
+    if (!this.env.REPORT_TO) {
+      console.log(JSON.stringify({ fejl: "anmeldelse", kode: "REPORT_TO mangler" }));
+      return { ok: true };
+    }
+    try {
+      await this.env.EMAIL.send({
+        to: this.env.REPORT_TO,
+        from: MAIL_FROM,
+        subject: `Plonkadonk: anmeldt besked i ${g.code}`,
+        text: lines.join("\n"),
+        html: `<pre style="font-family:inherit;white-space:pre-wrap">${lines.join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`,
+      });
+    } catch (e) {
+      console.log(JSON.stringify({ fejl: "anmeldelse", kode: String(e).slice(0, 200) }));
+    }
+    return { ok: true };
   }
 
   /// En hurtig reaktion fra [token]. Højst 3 pr. spiller pr. runde og ikke
@@ -2079,12 +2229,16 @@ interface UserData {
   games: { code: string; playerId: string; token: string }[]; // spil, andre har inviteret til
   /// Spil med venner: antal, sejre og point i alt.
   stats?: Stats;
+  /// Hvornår man sidst gættede i et spil (ms) – vises for ens venner.
+  lastPlayed?: number;
   /// Indbyrdes mod hver ven: sejre, nederlag, uafgjort.
   h2h?: Record<string, { w: number; l: number; d: number }>;
   /// E-mail, profilen kan hentes med på en ny telefon.
   email?: string;
   /// Telefoner, der skal have notifikationer (nyeste først, højst 5).
   push?: PushToken[];
+  /// Profiler, hvis chatbeskeder man ikke vil se (højst 200).
+  blocked?: string[];
 }
 
 interface Stats {
@@ -2142,6 +2296,19 @@ export class User extends DurableObject<Env> {
     await this.save();
   }
 
+  async setBlocked(secret: string, uid: string, block: boolean) {
+    const d = await this.load();
+    if (!d || d.secret !== secret) return { error: "Ukendt bruger." };
+    const list = (d.blocked ?? []).filter((u) => u !== uid);
+    d.blocked = block ? [...list, uid].slice(-200) : list;
+    await this.save();
+    return { ok: true, blocked: d.blocked };
+  }
+
+  async blockedList(): Promise<string[]> {
+    return (await this.load())?.blocked ?? [];
+  }
+
   async pushTokens(): Promise<PushToken[]> {
     return (await this.load())?.push ?? [];
   }
@@ -2168,10 +2335,18 @@ export class User extends DurableObject<Env> {
   }
 
   /// Navn og tal til vennernes scoretavle.
-  async publicStats(): Promise<{ name: string; stats: Stats } | null> {
+  async publicStats(): Promise<{ name: string; stats: Stats; lastPlayed: number | null } | null> {
     const d = await this.load();
     if (!d) return null;
-    return { name: d.name, stats: d.stats ?? { games: 0, wins: 0, points: 0 } };
+    return { name: d.name, stats: d.stats ?? { games: 0, wins: 0, points: 0 }, lastPlayed: d.lastPlayed ?? null };
+  }
+
+  /// "Har lige spillet" – højst én skrivning i minuttet.
+  async touchPlayed() {
+    const d = await this.load();
+    if (!d || (d.lastPlayed && Date.now() - d.lastPlayed < 60_000)) return;
+    d.lastPlayed = Date.now();
+    await this.save();
   }
 
   async recordGame(r: {
@@ -2211,6 +2386,7 @@ export class User extends DurableObject<Env> {
           name: pub?.name ?? "?",
           stats: pub?.stats ?? { games: 0, wins: 0, points: 0 },
           h2h: d.h2h?.[id] ?? { w: 0, l: 0, d: 0 },
+          lastPlayed: pub?.lastPlayed ?? null,
         };
       }),
     );
@@ -2221,6 +2397,13 @@ export class User extends DurableObject<Env> {
       games: d.games,
       stats: d.stats ?? { games: 0, wins: 0, points: 0 },
       email: d.email ?? null,
+      // Dem, man har blokeret i chatten – med navn, så de kan vises på listen.
+      blocked: await Promise.all(
+        (d.blocked ?? []).map(async (id) => ({
+          id,
+          name: (await this.env.USER.get(this.env.USER.idFromName(id)).publicName()) ?? "?",
+        })),
+      ),
     };
   }
 

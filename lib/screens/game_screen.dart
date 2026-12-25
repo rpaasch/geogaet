@@ -20,6 +20,8 @@ import '../theme.dart';
 import '../reactions.dart';
 import '../turn_live.dart';
 import '../turns.dart';
+import '../friends.dart';
+import 'chat_screen.dart';
 import 'friends_board.dart';
 
 part 'turn_screen.dart';

@@ -120,6 +120,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         headToHeadText(f),
                         style: TextStyle(color: Kort.inkSoft, fontSize: 14),
                       ),
+                      if (f.lastPlayed != null)
+                        Text(
+                          lastPlayedText(f.lastPlayed),
+                          style: TextStyle(color: Kort.inkSoft, fontSize: 14),
+                        ),
                     ],
                   ),
                 ),

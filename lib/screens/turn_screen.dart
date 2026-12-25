@@ -22,6 +22,116 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
 
   /// Den nyeste reaktion, vi har vist (null: ikke hentet endnu).
   int? _seenReaction;
+
+  /// Chatten: spillet til chat-skærmen, hvor langt man har læst, og om
+  /// chatten er åben (så får man ingen besked nederst om nye beskeder).
+  final _chatState = ValueNotifier<TurnState?>(null);
+  int _chatRead = 0;
+  int? _seenChat;
+  bool _chatOpen = false;
+  Set<String> _blocked = {};
+
+  Future<void> _openChat() async {
+    _chatOpen = true;
+    _chatState.value = _state;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(
+          ref: widget.ref,
+          state: _chatState,
+          onState: (s) {
+            if (!mounted) return;
+            _seenChat = s.chat.isEmpty ? 0 : s.chat.last.id;
+            setState(() => _state = s);
+          },
+        ),
+      ),
+    );
+    _chatOpen = false;
+    final read = await ChatRead.lastRead(widget.ref.code);
+    final blocked = await FriendsApi.blocked();
+    if (mounted) {
+      setState(() {
+        _chatRead = read;
+        _blocked = blocked;
+      });
+    }
+  }
+
+  /// Nye chatbeskeder fra de andre vises kort nederst (når chatten er lukket).
+  void _showNewChat(TurnState s) {
+    final seen = _seenChat;
+    _seenChat = s.chat.isEmpty ? 0 : s.chat.last.id;
+    if (seen == null || _chatOpen) return;
+    final fresh = s.chat
+        .where((m) => m.id > seen && m.from != s.me)
+        .where(
+          (m) => !_blocked.contains(
+            s.players.where((p) => p.id == m.from).firstOrNull?.uid,
+          ),
+        );
+    if (fresh.isEmpty) return;
+    final m = fresh.last;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 4),
+        content: Text(
+          '${m.name}: ${m.text}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 17),
+        ),
+        action: SnackBarAction(label: tr('Svar'), onPressed: _openChat),
+      ),
+    );
+  }
+
+  /// Chat-kortet på spilskærmen: seneste besked og knappen til chatten.
+  List<Widget> _chat(TurnState s) {
+    final visible = s.chat
+        .where(
+          (m) => !_blocked.contains(
+            s.players.where((p) => p.id == m.from).firstOrNull?.uid,
+          ),
+        )
+        .toList();
+    final unread = ChatRead.unread(s, _chatRead, _blocked);
+    final last = visible.isEmpty ? null : visible.last;
+    return [
+      const SizedBox(height: 24),
+      Text(
+        tr('Chat'),
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: Kort.ink,
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (last != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            '${last.from == s.me ? tr('Dig') : last.name}: ${last.text}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, color: Kort.inkSoft),
+          ),
+        ),
+      OutlinedButton.icon(
+        onPressed: _openChat,
+        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        label: Text(
+          unread == 0
+              ? tr('Åbn chatten')
+              : unread == 1
+              ? tr('1 ny besked')
+              : tr('{n} nye beskeder', {'n': unread}),
+        ),
+      ),
+    ];
+  }
+
   bool _reacting = false;
 
   /// Nye reaktioner fra de andre vises kort nederst på skærmen.
@@ -126,6 +236,12 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    ChatRead.lastRead(widget.ref.code).then((r) {
+      if (mounted) setState(() => _chatRead = r);
+    });
+    FriendsApi.blocked().then((b) {
+      if (mounted) setState(() => _blocked = b);
+    });
     // Live: serveren siger til, så snart nogen gætter, kommer med eller går.
     _live = TurnLive(
       widget.ref,
@@ -155,6 +271,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     _soon?.cancel();
     _live.stop();
+    _chatState.dispose();
     super.dispose();
   }
 
@@ -174,6 +291,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       final s = await TurnApi.view(widget.ref);
       if (!mounted) return;
       _showNewReactions(s);
+      _showNewChat(s);
       setState(() {
         _state = s;
         _error = null;
@@ -306,6 +424,12 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Chat-skærmen følger med i spillet (efter denne tegning, ikke midt i den).
+    if (_chatState.value != _state) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _chatState.value = _state;
+      });
+    }
     final s = _state;
     return Scaffold(
       appBar: AppBar(
@@ -375,8 +499,10 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 10),
                         ..._standings(s),
-                        if (s.players.length > 1 && !s.waitingForPlayers)
+                        if (s.players.length > 1 && !s.waitingForPlayers) ...[
+                          ..._chat(s),
                           ..._reactions(s),
+                        ],
                         if (s.history.isNotEmpty) ...[
                           const SizedBox(height: 20),
                           Text(

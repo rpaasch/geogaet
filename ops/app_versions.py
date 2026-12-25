@@ -21,6 +21,7 @@ SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 def ios_version():
+    """(version, build) for det nyeste build, Apple har godkendt."""
     apps = (call("GET", "/v1/apps", params={"filter[bundleId]": BUNDLE_ID}) or {}).get("data") or []
     if not apps:
         return None
@@ -35,27 +36,33 @@ def ios_version():
         state = included.get(("betaAppReviewSubmissions", sub.get("id")), {}).get("betaReviewState")
         version = included.get(("preReleaseVersions", pre.get("id")), {}).get("version")
         if state == "APPROVED" and version and SEMVER.match(version):
-            return version
+            build = b.get("attributes", {}).get("version", "")
+            return version, int(build) if str(build).isdigit() else 0
     return None
 
 
 def android_version(path):
+    """(version, build) fra android-version.txt (linje 1: version, linje 2: build)."""
     try:
-        v = open(path).read().strip()
+        lines = open(path).read().split()
     except OSError:
         return None
-    return v if SEMVER.match(v) else None
+    if not lines or not SEMVER.match(lines[0]):
+        return None
+    build = int(lines[1]) if len(lines) > 1 and lines[1].isdigit() else 0
+    return lines[0], build
 
 
 def main():
+    # "ios"/"android" er versionen (som ældre servere læser), "*_build" buildet.
     out = {}
     ios = ios_version()
     if ios:
-        out["ios"] = ios
+        out["ios"], out["ios_build"] = ios
     if len(sys.argv) > 1:
         android = android_version(sys.argv[1])
         if android:
-            out["android"] = android
+            out["android"], out["android_build"] = android
     print("Versioner:", out)
     with open("versions.json", "w") as f:
         json.dump(out, f, sort_keys=True)

@@ -152,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _checkUpdate() async {
     final u = await UpdateCheck.check();
-    if (mounted && u?.version != _update?.version) setState(() => _update = u);
+    if (mounted && u?.key != _update?.key) setState(() => _update = u);
   }
 
   Future<void> _getUpdate() async {
@@ -165,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final u = _update;
     if (u == null) return;
     setState(() => _update = null);
-    await UpdateCheck.dismiss(u.version);
+    await UpdateCheck.dismiss(u);
   }
 
   /// Åbnet fra login-mailen: log ind og gå tilbage til forsiden.
@@ -572,7 +572,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return [
         if (_update != null) ...[
           _UpdateNote(
-            version: _update!.version,
+            version: _update!.label,
             onGet: _getUpdate,
             onDismiss: _dismissUpdate,
           ),
@@ -1398,7 +1398,7 @@ class _CreditState extends State<_Credit> {
               ),
             ),
             Text(
-              tr('Version {v}', {'v': appVersion}),
+              tr('Version {v}', {'v': appVersionLabel}),
               style: TextStyle(fontSize: 12, color: Kort.inkSoft),
             ),
           ],

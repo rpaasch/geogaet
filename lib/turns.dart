@@ -37,10 +37,14 @@ class TurnPlayer {
     this.done, {
     this.left = false,
     this.here = false,
+    this.uid,
   });
   final String id;
   final String name;
   final int total;
+
+  /// Spillerens vennekode (til at blokere i chatten), hvis den har en profil.
+  final String? uid;
 
   /// Har spillet åbent lige nu.
   final bool here;
@@ -77,6 +81,28 @@ class TurnRound {
   /// Alle har gættet.
   final bool complete;
   final List<TurnGuess> guesses;
+}
+
+/// En besked i spillets chat.
+class TurnChat {
+  const TurnChat(this.id, this.from, this.name, this.text, this.at);
+  final int id;
+  final String from;
+  final String name;
+  final String text;
+  final DateTime at;
+
+  static TurnChat? fromJson(Map<String, dynamic> j) {
+    final id = j['id'], from = j['from'], text = j['text'];
+    if (id is! num || from is! String || text is! String) return null;
+    return TurnChat(
+      id.toInt(),
+      from,
+      (j['name'] as String?) ?? '',
+      text,
+      DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
+    );
+  }
 }
 
 /// En hurtig reaktion i et spil (fast emoji, ingen fri tekst).
@@ -117,7 +143,11 @@ class TurnState {
     required this.history,
     this.updated,
     this.reactions = const [],
+    this.chat = const [],
   });
+
+  /// Spillets chat (nyeste sidst).
+  final List<TurnChat> chat;
 
   /// De seneste hurtige reaktioner (nyeste sidst).
   final List<TurnReaction> reactions;
@@ -175,6 +205,7 @@ class TurnState {
       updated: updated,
       history: history,
       reactions: reactions,
+      chat: chat,
       players: [
         for (final p in players)
           TurnPlayer(
@@ -184,6 +215,7 @@ class TurnState {
             p.done,
             left: p.left,
             here: set.contains(p.id),
+            uid: p.uid,
           ),
       ],
     );
@@ -242,8 +274,14 @@ class TurnState {
               p['done'] as bool,
               left: p['left'] == true,
               here: here.contains(p['id']),
+              uid: p['uid'] as String?,
             ),
           )
+          .toList(),
+      chat: ((j['chat'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(TurnChat.fromJson)
+          .whereType<TurnChat>()
           .toList(),
       reactions: ((j['reactions'] as List?) ?? const [])
           .whereType<Map<String, dynamic>>()
@@ -382,6 +420,27 @@ class TurnApi {
     if (j['error'] != null && j['error'] != 'Spillet findes ikke længere.') {
       throw TurnException(j['error'] as String);
     }
+  }
+
+  static Future<TurnState> chat(TurnRef ref, String text) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/chat'),
+          body: jsonEncode({'token': ref.token, 'text': text}),
+        )
+        .timeout(const Duration(seconds: 15));
+    return TurnState.fromJson(_decode(r));
+  }
+
+  /// Anmeld en chatbesked (sendes til Plonkadonk).
+  static Future<void> report(TurnRef ref, int messageId) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/report'),
+          body: jsonEncode({'token': ref.token, 'id': messageId}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _decode(r);
   }
 
   static Future<TurnState> react(TurnRef ref, String kind) async {

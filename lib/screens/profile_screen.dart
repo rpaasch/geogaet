@@ -47,9 +47,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// E-mailen, profilen er gemt med – null, hvis den ikke er gemt.
   String? _email;
 
+  /// Dem, man har blokeret i chatten (vennekode, navn).
+  List<(String, String)> _blocked = const [];
+
+  Future<void> _unblock(String uid) async {
+    await FriendsApi.block(uid, block: false);
+    final list = await FriendsApi.blockedWithNames();
+    if (mounted) setState(() => _blocked = list);
+  }
+
   @override
   void initState() {
     super.initState();
+    FriendsApi.blockedWithNames().then((b) {
+      if (mounted) setState(() => _blocked = b);
+    });
     SharedPreferences.getInstance().then((p) async {
       if (!mounted) return;
       setState(() {
@@ -61,7 +73,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         try {
           final prof = await FriendsApi.profile(_name);
           if (prof.email != null) await p.setString('email', prof.email!);
-          if (mounted) setState(() => _email = prof.email);
+          final blocked = await FriendsApi.blockedWithNames(profile: prof);
+          if (mounted) {
+            setState(() {
+              _email = prof.email;
+              _blocked = blocked;
+            });
+          }
         } catch (_) {}
       }
     });
@@ -462,10 +480,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     minimumSize: const Size.fromHeight(48),
                   ),
                 ),
+                if (_blocked.isNotEmpty) ...[
+                  const SizedBox(height: 30),
+                  Text(tr('Blokeret i chatten'), style: heading),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'Du ser ikke beskeder fra dem og får ingen notifikationer om deres beskeder.',
+                    ),
+                    style: TextStyle(color: Kort.inkSoft),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final (uid, name) in _blocked)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.block_rounded, color: Kort.inkSoft),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: Kort.ink,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => _unblock(uid),
+                            child: Text(tr('Fjern blokering')),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 40),
                 Center(
                   child: Text(
-                    tr('Version {v}', {'v': appVersion}),
+                    tr('Version {v}', {'v': appVersionLabel}),
                     style: TextStyle(color: Kort.inkSoft, fontSize: 13),
                   ),
                 ),

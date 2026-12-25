@@ -70,6 +70,7 @@ class Friend {
     this.name, {
     this.stats = const Stats(),
     this.h2h = const HeadToHead(),
+    this.lastPlayed,
   });
   final String id;
   final String name;
@@ -77,6 +78,35 @@ class Friend {
 
   /// Mig mod denne ven.
   final HeadToHead h2h;
+
+  /// Hvornår vennen sidst gættede i et spil (null: ved vi ikke endnu).
+  final DateTime? lastPlayed;
+}
+
+/// "Spillede for 5 min. siden", "… i går", "… for 3 dage siden" osv.
+String lastPlayedText(DateTime? t, {DateTime? now}) {
+  if (t == null) return '';
+  final n = now ?? DateTime.now();
+  final d = n.difference(t);
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final days = today.difference(day).inDays;
+  if (d.inMinutes < 5) return tr('Spiller lige nu');
+  if (d.inMinutes < 60) {
+    return tr('Spillede for {n} min. siden', {'n': d.inMinutes});
+  }
+  if (days == 0) {
+    return d.inHours == 1
+        ? tr('Spillede for 1 time siden')
+        : tr('Spillede for {n} timer siden', {'n': d.inHours});
+  }
+  if (days == 1) return tr('Spillede i går');
+  if (days < 7) return tr('Spillede for {n} dage siden', {'n': days});
+  if (days < 14) return tr('Spillede for en uge siden');
+  if (days < 60) {
+    return tr('Spillede for {n} uger siden', {'n': days ~/ 7});
+  }
+  return tr('Har ikke spillet i lang tid');
 }
 
 class Profile {
@@ -87,8 +117,12 @@ class Profile {
     this.games, {
     this.stats = const Stats(),
     this.email,
+    this.blocked = const [],
   });
   final String id;
+
+  /// Spillere, man har blokeret i chatten (vennekode, navn).
+  final List<(String, String)> blocked;
   final String name;
   final List<Friend> friends;
 
@@ -119,6 +153,7 @@ List<Friend> distinctNames(String myName, List<Friend> friends) {
               '${f.name} · ${f.id.substring(0, 3)}',
               stats: f.stats,
               h2h: f.h2h,
+              lastPlayed: f.lastPlayed,
             )
           : f,
   ];
@@ -167,6 +202,11 @@ class FriendsApi {
               f['name'] as String,
               stats: Stats.fromJson(f['stats']),
               h2h: HeadToHead.fromJson(f['h2h']),
+              lastPlayed: f['lastPlayed'] is num
+                  ? DateTime.fromMillisecondsSinceEpoch(
+                      (f['lastPlayed'] as num).toInt(),
+                    )
+                  : null,
             ),
           )
           .toList(),
@@ -177,6 +217,11 @@ class FriendsApi {
         .toList(),
     stats: Stats.fromJson(j['stats']),
     email: j['email'] as String?,
+    blocked: [
+      for (final b in (j['blocked'] as List?) ?? const [])
+        if (b is Map && b['id'] is String)
+          (b['id'] as String, (b['name'] as String?) ?? '?'),
+    ],
   );
 
   /// Henter profilen. Er [name] sat, opdateres navnet hos vennerne.
@@ -211,6 +256,72 @@ class FriendsApi {
         )
         .timeout(const Duration(seconds: 20));
     return _profile(_decode(r));
+  }
+
+  /// Bloker (eller fjern blokering af) en spiller i chatten. Gemmes også på
+  /// telefonen, så det virker med det samme. Svarer med de blokerede.
+  static Future<Set<String>> block(
+    String uid, {
+    bool block = true,
+    String? name,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final local = (prefs.getStringList('blocked') ?? const []).toSet();
+    block ? local.add(uid) : local.remove(uid);
+    await prefs.setStringList('blocked', local.toList());
+    // Navnene til listen under "Din profil".
+    final names = blockedNamesFrom(prefs.getString('blocked_names'));
+    if (block && name != null) names[uid] = name;
+    if (!block) names.remove(uid);
+    await prefs.setString('blocked_names', jsonEncode(names));
+    final id = prefs.getString('user_id');
+    final secret = prefs.getString('user_secret');
+    if (id != null && secret != null) {
+      try {
+        await http
+            .post(
+              _u('/api/users/$id/block'),
+              body: jsonEncode({'secret': secret, 'uid': uid, 'block': block}),
+            )
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {}
+    }
+    return local;
+  }
+
+  /// Blokerede med navn: serverens liste (hvis den er hentet) lagt sammen med
+  /// telefonens, sorteret efter navn.
+  static Future<List<(String, String)>> blockedWithNames({
+    Profile? profile,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final names = blockedNamesFrom(prefs.getString('blocked_names'));
+    final ids = (prefs.getStringList('blocked') ?? const []).toSet();
+    if (profile != null) {
+      for (final (id, name) in profile.blocked) {
+        ids.add(id);
+        names[id] = name;
+      }
+      await prefs.setStringList('blocked', ids.toList());
+      await prefs.setString('blocked_names', jsonEncode(names));
+    }
+    final list = [for (final id in ids) (id, names[id] ?? id)];
+    list.sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return list;
+  }
+
+  static Map<String, String> blockedNamesFrom(String? raw) {
+    try {
+      final j = jsonDecode(raw ?? '{}');
+      if (j is Map) return j.map((k, v) => MapEntry('$k', '$v'));
+    } catch (_) {}
+    return {};
+  }
+
+  /// Spillere, man har blokeret i chatten (gemt på telefonen).
+  static Future<Set<String>> blocked() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList('blocked') ?? const []).toSet();
   }
 
   /// Til at oprette et spil med venner.

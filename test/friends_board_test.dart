@@ -80,4 +80,19 @@ void main() {
       'Rasmus · RAS',
     ]);
   });
+
+  test('hvornår en ven sidst spillede', () {
+    forceLanguage(danish: true);
+    final now = DateTime(2026, 12, 25, 12, 0);
+    String t(DateTime d) => lastPlayedText(d, now: now);
+    expect(lastPlayedText(null, now: now), '');
+    expect(t(DateTime(2026, 12, 25, 11, 58)), 'Spiller lige nu');
+    expect(t(DateTime(2026, 12, 25, 11, 20)), 'Spillede for 40 min. siden');
+    expect(t(DateTime(2026, 12, 25, 9, 0)), 'Spillede for 3 timer siden');
+    expect(t(DateTime(2026, 12, 24, 22, 0)), 'Spillede i går');
+    expect(t(DateTime(2026, 12, 21, 12, 0)), 'Spillede for 4 dage siden');
+    expect(t(DateTime(2026, 12, 15, 12, 0)), 'Spillede for en uge siden');
+    expect(t(DateTime(2026, 11, 20, 12, 0)), 'Spillede for 5 uger siden');
+    expect(t(DateTime(2026, 6, 1)), 'Har ikke spillet i lang tid');
+  });
 }

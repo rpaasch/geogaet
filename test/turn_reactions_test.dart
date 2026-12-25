@@ -95,6 +95,11 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
+      await tester.scrollUntilVisible(
+        find.text('Maja: 😂 Haha!'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Maja: 😂 Haha!'), findsOneWidget);
       // Ingen besked for gamle reaktioner ved første visning.
       expect(find.byType(SnackBar), findsNothing);
