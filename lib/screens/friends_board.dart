@@ -338,3 +338,53 @@ class _AfterGameBoardState extends State<AfterGameBoard> {
     );
   }
 }
+
+/// Under slutresultatet: stillingen mod hver ven i spillet ("Dig mod Maja: 4–2").
+class AfterGameScore extends StatefulWidget {
+  const AfterGameScore({super.key, required this.uids});
+  final List<String> uids;
+
+  @override
+  State<AfterGameScore> createState() => _AfterGameScoreState();
+}
+
+class _AfterGameScoreState extends State<AfterGameScore> {
+  List<Friend> _friends = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.uids.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('user_id') == null) return;
+    // Lidt ro først, så resultatet fra spillet er talt med.
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    try {
+      final p = await FriendsApi.profile(prefs.getString('name') ?? '');
+      final list = p.friends.where((f) => widget.uids.contains(f.id)).toList();
+      if (mounted) setState(() => _friends = list);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_friends.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final f in _friends)
+            Text(
+              headToHeadText(f),
+              style: const TextStyle(fontSize: 15, color: Kort.inkSoft),
+            ),
+        ],
+      ),
+    );
+  }
+}

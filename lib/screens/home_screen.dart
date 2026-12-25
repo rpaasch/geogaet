@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../areas.dart';
 import '../auth.dart';
+import '../chat.dart';
 import '../config.dart';
 import '../game_client.dart';
 import '../mascot.dart';
@@ -30,6 +31,7 @@ import '../game_settings.dart';
 import '../places.dart';
 import '../scroll_hint.dart';
 import '../gift.dart';
+import 'chat_screen.dart';
 import 'email_login.dart';
 import 'friends_board.dart';
 import 'friends_screen.dart';
@@ -65,6 +67,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Åbn spillet med [code] (fra en notifikation). Står det ikke på listen
   /// endnu (en ny invitation), hentes listen først.
   Future<void> _openCode(String code) async {
+    if (code.startsWith('chat:')) {
+      final [key, name] = code
+          .substring(5)
+          .split('|')
+          .followedBy([''])
+          .take(2)
+          .toList();
+      final me = await ChatApi.myId();
+      final others = key
+          .split('-')
+          .where((u) => u.isNotEmpty && u != me)
+          .toList();
+      if (others.isEmpty || !mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(
+            withUids: others,
+            title: name.isEmpty ? tr('Chat') : name,
+          ),
+        ),
+      );
+      return;
+    }
     TurnRef? find() =>
         _turns.where((t) => t.$1.code == code.toUpperCase()).firstOrNull?.$1;
     var ref = find();

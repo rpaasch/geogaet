@@ -67,6 +67,18 @@ class Push {
   static String get _platform =>
       defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
+  /// Hvor en notifikation fører hen: spillets kode, eller "chat:NØGLE|Navn"
+  /// for en besked i chatten med venner uden for et spil.
+  static String? target(Map<String, dynamic>? data) {
+    final code = data?['code'];
+    if (code is String && code.isNotEmpty) return code;
+    final chat = data?['chat'];
+    if (chat is String && chat.isNotEmpty) {
+      return 'chat:$chat|${data?['name'] ?? ''}';
+    }
+    return null;
+  }
+
   /// Kaldes ved start. Har man allerede sagt ja, sendes adressen til serveren.
   static Future<void> init() async {
     final options = _options;
@@ -75,10 +87,10 @@ class Push {
       await Firebase.initializeApp(options: options);
       _ready = true;
       final m = FirebaseMessaging.instance;
-      _initialCode = (await m.getInitialMessage())?.data['code'] as String?;
+      _initialCode = target((await m.getInitialMessage())?.data);
       FirebaseMessaging.onMessageOpenedApp.listen((msg) {
-        final code = msg.data['code'];
-        if (code is String && code.isNotEmpty) _opened.add(code);
+        final t = target(msg.data);
+        if (t != null) _opened.add(t);
       });
       m.onTokenRefresh.listen((t) => _send(t));
       final s = await m.getNotificationSettings();

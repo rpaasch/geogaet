@@ -2,10 +2,12 @@ import '../l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../chat.dart';
 import '../dialogs.dart';
 import '../friends.dart';
 import '../mascot.dart';
 import '../theme.dart';
+import 'chat_screen.dart';
 import 'friends_board.dart';
 
 /// Hvad man valgte på vennelisten.
@@ -39,6 +41,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
   String? _error;
   bool _editing = false;
 
+  /// Venner med ulæste beskeder i chatten.
+  Set<String> _unread = {};
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +54,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
     try {
       final p = await FriendsApi.profile(widget.name, updateName: true);
       if (mounted) setState(() => _p = p);
+      final blocked = await FriendsApi.blocked();
+      final unread = <String>{};
+      for (final f in p.friends) {
+        final last = f.lastChatId;
+        if (last == null || f.lastChatFrom == p.id) continue;
+        if (blocked.contains(f.lastChatFrom)) continue;
+        if (last > await ChatRead.lastRead(chatKey([p.id, f.id]))) {
+          unread.add(f.id);
+        }
+      }
+      if (mounted) setState(() => _unread = unread);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
@@ -78,6 +94,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
             .showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
+  }
+
+  Future<void> _chat(Friend f) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(withUids: [f.id], title: f.name),
+      ),
+    );
+    if (mounted) setState(() => _unread = {..._unread}..remove(f.id));
   }
 
   Widget _friendTile(Friend f) {
@@ -147,7 +172,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ),
                     ],
                   )
-                else
+                else ...[
+                  IconButton(
+                    tooltip: _unread.contains(f.id)
+                        ? tr('Chat med {name} – nye beskeder', {'name': f.name})
+                        : tr('Chat med {name}', {'name': f.name}),
+                    onPressed: () => _chat(f),
+                    icon: Badge(
+                      isLabelVisible: _unread.contains(f.id),
+                      backgroundColor: Kort.pin,
+                      child: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: Kort.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -166,6 +206,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),

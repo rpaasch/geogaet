@@ -11,7 +11,8 @@
       { "name": "LOBBY", "class_name": "Lobby" },
       { "name": "TURN", "class_name": "Turn" },
       { "name": "USER", "class_name": "User" },
-      { "name": "AUTH", "class_name": "Auth" }
+      { "name": "AUTH", "class_name": "Auth" },
+      { "name": "CHAT", "class_name": "Chat" }
     ]
   },
   "send_email": [{ "name": "EMAIL" }],
@@ -19,6 +20,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Room", "Lobby"] },
     { "tag": "v2", "new_sqlite_classes": ["Turn"] },
     { "tag": "v3", "new_sqlite_classes": ["User"] },
-    { "tag": "v4", "new_sqlite_classes": ["Auth"] }
+    { "tag": "v4", "new_sqlite_classes": ["Auth"] },
+    { "tag": "v5", "new_sqlite_classes": ["Chat"] }
   ]
 }

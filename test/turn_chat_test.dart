@@ -43,14 +43,17 @@ class _Sink implements WebSocketSink {
   Future<void> get done => Future.value();
 }
 
-Map<String, dynamic> view(List<Map<String, dynamic>> chat) => {
+Map<String, dynamic> view(
+  List<Map<String, dynamic>> chat, {
+  bool finished = false,
+}) => {
   'code': 'ABC123',
   'region': 'dk',
   'regionName': 'Danmark',
   'rounds': 5,
   'seconds': 0,
-  'current': 1,
-  'finished': false,
+  'current': finished ? 5 : 1,
+  'finished': finished,
   'me': '1',
   'myTurn': false,
   'here': ['1'],
@@ -67,6 +70,7 @@ Map<String, dynamic> view(List<Map<String, dynamic>> chat) => {
   'history': [],
   'reactions': [],
   'chat': chat,
+  'chatWith': ['MAJA123'],
 };
 
 void main() {
@@ -78,7 +82,13 @@ void main() {
     });
     TurnLive.connect = (_) => _Channel();
     var chat = <Map<String, dynamic>>[
-      {'id': 1, 'from': '2', 'name': 'Maja', 'text': 'Hej skat!', 'at': 0},
+      {
+        'id': 1,
+        'from': 'MAJA123',
+        'name': 'Maja',
+        'text': 'Hej skat!',
+        'at': 0,
+      },
     ];
     final sent = <String>[];
     final blocked = <String>[];
@@ -90,12 +100,15 @@ void main() {
           ...chat,
           {
             'id': chat.length + 1,
-            'from': '1',
+            'from': 'RASMUS1',
             'name': 'Rasmus',
             'text': t,
             'at': 0,
           },
         ];
+      }
+      if (req.url.path == '/api/chats') {
+        return http.Response(jsonEncode({'messages': chat}), 200);
       }
       if (req.url.path.endsWith('/block')) {
         blocked.add(jsonDecode(req.body)['uid'] as String);
@@ -152,6 +165,73 @@ void main() {
       // Navnet huskes til listen under "Din profil".
       final list = await FriendsApi.blockedWithNames();
       expect(list, [('MAJA123', 'Maja')]);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }, () => client);
+  });
+
+  testWidgets('slutsiden: kort, udfordr igen tilfældigt', (tester) async {
+    forceLanguage(danish: true);
+    SharedPreferences.setMockInitialValues({
+      'user_id': 'RASMUS1',
+      'user_secret': '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
+      'name': 'Rasmus',
+    });
+    TurnLive.connect = (_) => _Channel();
+    final rematch = <Map<String, dynamic>>[];
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/rematch')) {
+        rematch.add(jsonDecode(req.body) as Map<String, dynamic>);
+        return http.Response(
+          jsonEncode({'code': 'NEW123', 'playerId': '1', 'token': 'tok2'}),
+          200,
+        );
+      }
+      if (req.url.path == '/api/chats') {
+        return http.Response(jsonEncode({'messages': []}), 200);
+      }
+      if (req.url.path.endsWith('/me')) {
+        return http.Response(
+          jsonEncode({
+            'id': 'RASMUS1',
+            'name': 'Rasmus',
+            'friends': [
+              {
+                'id': 'MAJA123',
+                'name': 'Maja',
+                'stats': {},
+                'h2h': {'w': 3, 'l': 1, 'd': 0},
+              },
+            ],
+            'games': [],
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(view(const [], finished: true)), 200);
+    });
+    Future<void> wait() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(home: TurnScreen(ref: TurnRef('ABC123', '1', 'tok'))),
+      );
+      await wait();
+      expect(find.text('Du vandt!'), findsOneWidget);
+      expect(find.text('4000 point'), findsOneWidget);
+      expect(find.text('Dig mod Maja: 3\u2060–\u20601'), findsOneWidget);
+      // Runderne og "Stilling" fylder ikke på slutsiden.
+      expect(find.text('Stilling'), findsNothing);
+      expect(find.text('Udfordr Maja igen'), findsOneWidget);
+      await tester.tap(find.text('Udfordr Maja igen'));
+      await wait();
+      expect(rematch.single['random'], true);
+      expect(rematch.single['token'], 'tok');
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));

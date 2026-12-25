@@ -598,4 +598,22 @@ const _en = <String, String>{
   'Tryk for at lukke': 'Tap to close',
   'Går videre af sig selv om {n} s': 'Continues by itself in {n} s',
   'Plonk, Plonkadonks maskot': 'Plonk, Plonkadonk’s mascot',
+  'Chatten kræver en profil.': 'The chat needs a profile.',
+  'Chatten kræver, at alle i spillet har en profil.':
+      'The chat needs everyone in the game to have a profile.',
+  'Kun venner kan chatte.': 'Only friends can chat.',
+  'Vælg en ven.': 'Choose a friend.',
+  'Du er ikke med i denne chat.': 'You are not in this chat.',
+  'Der er ingen venner at udfordre.': 'There are no friends to challenge.',
+  'Skriv til din ven. Chatten følger med fra spil til spil, og kun I kan se den. Hold en god tone – tryk længe på en besked for at anmelde den eller blokere afsenderen.':
+      'Write to your friend. The chat carries on from game to game, and only you can see it. Keep it friendly – press and hold a message to report it or block the sender.',
+  'Kun I kan se chatten. Tryk længe på en besked for at anmelde den eller blokere afsenderen.':
+      'Only you can see the chat. Press and hold a message to report it or block the sender.',
+  'Chat med {name}': 'Chat with {name}',
+  'Chat med {name} – nye beskeder': 'Chat with {name} – new messages',
+  'Uafgjort!': 'It’s a draw!',
+  'Udfordr {names} igen': 'Challenge {names} again',
+  'Plonk vælger et tilfældigt sted.': 'Plonk picks a random place.',
+  'Eller samme sted igen: {place}': 'Or the same place again: {place}',
+  'Se runderne': 'See the rounds',
 };

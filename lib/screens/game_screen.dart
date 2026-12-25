@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../chat.dart';
 import '../config.dart';
 import '../dialogs.dart';
 import '../game_client.dart';

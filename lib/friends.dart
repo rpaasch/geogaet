@@ -71,6 +71,8 @@ class Friend {
     this.stats = const Stats(),
     this.h2h = const HeadToHead(),
     this.lastPlayed,
+    this.lastChatId,
+    this.lastChatFrom,
   });
   final String id;
   final String name;
@@ -81,6 +83,10 @@ class Friend {
 
   /// Hvornår vennen sidst gættede i et spil (null: ved vi ikke endnu).
   final DateTime? lastPlayed;
+
+  /// Den seneste besked i chatten med vennen (til "ulæste"), og hvem den er fra.
+  final int? lastChatId;
+  final String? lastChatFrom;
 }
 
 /// "Spillede for 5 min. siden", "… i går", "… for 3 dage siden" osv.
@@ -154,6 +160,8 @@ List<Friend> distinctNames(String myName, List<Friend> friends) {
               stats: f.stats,
               h2h: f.h2h,
               lastPlayed: f.lastPlayed,
+              lastChatId: f.lastChatId,
+              lastChatFrom: f.lastChatFrom,
             )
           : f,
   ];
@@ -206,6 +214,12 @@ class FriendsApi {
                   ? DateTime.fromMillisecondsSinceEpoch(
                       (f['lastPlayed'] as num).toInt(),
                     )
+                  : null,
+              lastChatId: (f['chat'] is Map && f['chat']['id'] is num)
+                  ? (f['chat']['id'] as num).toInt()
+                  : null,
+              lastChatFrom: f['chat'] is Map
+                  ? f['chat']['from'] as String?
                   : null,
             ),
           )

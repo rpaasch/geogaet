@@ -1,92 +1,93 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 
+import 'package:material_ui/material_ui.dart';
+
+import '../chat.dart';
 import '../dialogs.dart';
 import '../friends.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../turns.dart';
 
-/// Hvor langt man har læst chatten i et spil (til "ulæste").
-class ChatRead {
-  static String _key(String code) => 'chat_read_$code';
-
-  static Future<int> lastRead(String code) async =>
-      (await SharedPreferences.getInstance()).getInt(_key(code)) ?? 0;
-
-  static Future<void> markRead(String code, int id) async {
-    final prefs = await SharedPreferences.getInstance();
-    if ((prefs.getInt(_key(code)) ?? 0) < id) {
-      await prefs.setInt(_key(code), id);
-    }
-  }
-
-  /// Ulæste beskeder fra de andre.
-  static int unread(TurnState s, int lastRead, Set<String> blocked) => s.chat
-      .where((m) => m.id > lastRead && m.from != s.me)
-      .where((m) => !blocked.contains(_uidOf(s, m.from)))
-      .length;
-}
-
-String? _uidOf(TurnState s, String playerId) {
-  for (final p in s.players) {
-    if (p.id == playerId) return p.uid;
-  }
-  return null;
-}
-
-/// Chatten i ét spil. Kun dem, der er med i spillet, kan læse og skrive.
-/// [state] opdateres udefra (live), [onState] får det nye spil efter en besked.
+/// Chatten med en eller flere venner. Den er den samme i alle jeres spil og
+/// på vennelisten. [game] er spillet, man kom fra (så de andre i spillet ser
+/// beskeden med det samme).
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
-    required this.ref,
-    required this.state,
-    required this.onState,
+    required this.withUids,
+    required this.title,
+    this.game,
+    this.onSent,
+    this.initial = const [],
   });
 
-  final TurnRef ref;
-  final ValueNotifier<TurnState?> state;
-  final void Function(TurnState s) onState;
+  final List<String> withUids;
+  final String title;
+  final TurnRef? game;
+  final VoidCallback? onSent;
+  final List<ChatMessage> initial;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _text = TextEditingController();
   final _focus = FocusNode();
   bool _sending = false;
   Set<String> _blocked = {};
+  String? _me;
+  late List<ChatMessage> _messages = widget.initial;
+  Timer? _poll;
+  String? _error;
+
+  String get _key => chatKey([...widget.withUids, ?_me]);
 
   @override
   void initState() {
     super.initState();
-    widget.state.addListener(_changed);
+    WidgetsBinding.instance.addObserver(this);
     FriendsApi.blocked().then((b) {
       if (mounted) setState(() => _blocked = b);
     });
-    _markRead();
+    ChatApi.myId().then((id) {
+      if (!mounted) return;
+      setState(() => _me = id);
+      _load();
+    });
+    // Mens chatten er åben, kigger vi efter nye beskeder.
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _load());
   }
 
   @override
   void dispose() {
-    widget.state.removeListener(_changed);
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  void _changed() {
-    if (!mounted) return;
-    setState(() {});
-    _markRead();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
   }
 
-  void _markRead() {
-    final s = widget.state.value;
-    if (s != null && s.chat.isNotEmpty) {
-      ChatRead.markRead(widget.ref.code, s.chat.last.id);
+  Future<void> _load() async {
+    if (_me == null) return;
+    try {
+      final list = await ChatApi.read(widget.withUids);
+      if (!mounted) return;
+      setState(() {
+        _messages = list;
+        _error = null;
+      });
+      if (list.isNotEmpty) ChatRead.markRead(_key, list.last.id);
+    } catch (e) {
+      if (mounted && _messages.isEmpty) {
+        setState(() => _error = friendlyError(e));
+      }
     }
   }
 
@@ -95,10 +96,16 @@ class _ChatScreenState extends State<ChatScreen> {
     if (t.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      final s = await TurnApi.chat(widget.ref, t);
+      final game = widget.game;
+      if (game != null) {
+        await TurnApi.chat(game, t);
+      } else {
+        await ChatApi.send(widget.withUids, t);
+      }
       if (!mounted) return;
       _text.clear();
-      widget.onState(s);
+      widget.onSent?.call();
+      await _load();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -108,8 +115,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _options(TurnState s, TurnChat m) async {
-    final uid = _uidOf(s, m.from);
+  Future<void> _options(ChatMessage m) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -123,17 +129,14 @@ class _ChatScreenState extends State<ChatScreen> {
               subtitle: Text(tr('Beskeden sendes til Plonkadonk.')),
               onTap: () => Navigator.of(context).pop('report'),
             ),
-            if (uid != null)
-              ListTile(
-                leading: const Icon(Icons.block_rounded),
-                title: Text(tr('Bloker {name}', {'name': m.name})),
-                subtitle: Text(
-                  tr('Du ser ikke flere beskeder fra {name}.', {
-                    'name': m.name,
-                  }),
-                ),
-                onTap: () => Navigator.of(context).pop('block'),
+            ListTile(
+              leading: const Icon(Icons.block_rounded),
+              title: Text(tr('Bloker {name}', {'name': m.name})),
+              subtitle: Text(
+                tr('Du ser ikke flere beskeder fra {name}.', {'name': m.name}),
               ),
+              onTap: () => Navigator.of(context).pop('block'),
+            ),
             const SizedBox(height: 8),
           ],
         ),
@@ -143,11 +146,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (choice == 'report') {
-        await TurnApi.report(widget.ref, m.id);
+        await ChatApi.report(widget.withUids, m.id);
         messenger.showSnackBar(
           SnackBar(content: Text(tr('Tak. Beskeden er anmeldt.'))),
         );
-      } else if (choice == 'block' && uid != null) {
+      } else if (choice == 'block') {
         // Blokering skal man ikke kunne komme til: spørg først.
         final sure = await showDialog<bool>(
           context: context,
@@ -172,7 +175,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         );
         if (sure != true || !mounted) return;
-        final b = await FriendsApi.block(uid, name: m.name);
+        final b = await FriendsApi.block(m.from, name: m.name);
         if (!mounted) return;
         setState(() => _blocked = b);
         messenger.showSnackBar(
@@ -181,7 +184,7 @@ class _ChatScreenState extends State<ChatScreen> {
             action: SnackBarAction(
               label: tr('Fortryd'),
               onPressed: () async {
-                final b = await FriendsApi.block(uid, block: false);
+                final b = await FriendsApi.block(m.from, block: false);
                 if (mounted) setState(() => _blocked = b);
               },
             ),
@@ -196,18 +199,21 @@ class _ChatScreenState extends State<ChatScreen> {
   String _time(DateTime t) {
     final l = t.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(l.hour)}.${two(l.minute)}';
+    final now = DateTime.now();
+    final clock = '${two(l.hour)}.${two(l.minute)}';
+    if (l.year == now.year && l.month == now.month && l.day == now.day) {
+      return clock;
+    }
+    return '${l.day}/${l.month} $clock';
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.state.value;
-    final messages = s == null
-        ? const <TurnChat>[]
-        : s.chat.where((m) => !_blocked.contains(_uidOf(s, m.from))).toList();
-    final canWrite = s != null && !s.players.any((p) => p.id == s.me && p.left);
+    final messages = _messages
+        .where((m) => !_blocked.contains(m.from))
+        .toList();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Chat'))),
+      appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
         child: Column(
           children: [
@@ -219,20 +225,21 @@ class _ChatScreenState extends State<ChatScreen> {
                   for (final m in messages.reversed)
                     _Bubble(
                       message: m,
-                      mine: m.from == s!.me,
+                      mine: m.from == _me,
                       time: _time(m.at),
-                      onLongPress: m.from == s.me ? null : () => _options(s, m),
+                      onLongPress: m.from == _me ? null : () => _options(m),
                     ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Text(
-                      messages.isEmpty
-                          ? tr(
-                              'Skriv til de andre i spillet. Kun dem, der er med, kan se chatten. Hold en god tone – tryk længe på en besked for at anmelde den eller blokere afsenderen.',
-                            )
-                          : tr(
-                              'Kun dem i spillet kan se chatten. Tryk længe på en besked for at anmelde den eller blokere afsenderen.',
-                            ),
+                      _error ??
+                          (messages.isEmpty
+                              ? tr(
+                                  'Skriv til din ven. Chatten følger med fra spil til spil, og kun I kan se den. Hold en god tone – tryk længe på en besked for at anmelde den eller blokere afsenderen.',
+                                )
+                              : tr(
+                                  'Kun I kan se chatten. Tryk længe på en besked for at anmelde den eller blokere afsenderen.',
+                                )),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Kort.inkSoft,
@@ -244,37 +251,36 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
-            if (canWrite)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _text,
-                        focusNode: _focus,
-                        maxLength: 280,
-                        minLines: 1,
-                        maxLines: 4,
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _send(),
-                        decoration: InputDecoration(
-                          hintText: tr('Skriv en besked'),
-                          counterText: '',
-                        ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      focusNode: _focus,
+                      maxLength: 280,
+                      minLines: 1,
+                      maxLines: 4,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: tr('Skriv en besked'),
+                        counterText: '',
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    IconButton.filled(
-                      tooltip: tr('Send'),
-                      onPressed: _sending ? null : _send,
-                      icon: const Icon(Icons.send_rounded),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filled(
+                    tooltip: tr('Send'),
+                    onPressed: _sending ? null : _send,
+                    icon: const Icon(Icons.send_rounded),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -289,7 +295,7 @@ class _Bubble extends StatelessWidget {
     required this.time,
     this.onLongPress,
   });
-  final TurnChat message;
+  final ChatMessage message;
   final bool mine;
   final String time;
   final VoidCallback? onLongPress;

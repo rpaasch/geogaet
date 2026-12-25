@@ -23,32 +23,53 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
   /// Den nyeste reaktion, vi har vist (null: ikke hentet endnu).
   int? _seenReaction;
 
-  /// Chatten: spillet til chat-skærmen, hvor langt man har læst, og om
+  /// Chatten med vennerne: hvor langt man har læst, ens egen vennekode, og om
   /// chatten er åben (så får man ingen besked nederst om nye beskeder).
-  final _chatState = ValueNotifier<TurnState?>(null);
   int _chatRead = 0;
   int? _seenChat;
   bool _chatOpen = false;
+  String? _myUid;
   Set<String> _blocked = {};
+  bool _chatReadLoaded = false;
+
+  String? _chatKeyOf(TurnState s) {
+    final w = s.chatWith;
+    if (w == null || w.isEmpty || _myUid == null) return null;
+    return chatKey([...w, _myUid!]);
+  }
+
+  String _chatTitle(TurnState s) => trJoin(
+    s.players
+        .where((p) => p.uid != null && p.uid != _myUid)
+        .map((p) => p.name)
+        .toList(),
+  );
 
   Future<void> _openChat() async {
+    final s = _state;
+    final w = s?.chatWith;
+    if (s == null || w == null || w.isEmpty) return;
     _chatOpen = true;
-    _chatState.value = _state;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatScreen(
-          ref: widget.ref,
-          state: _chatState,
-          onState: (s) {
-            if (!mounted) return;
-            _seenChat = s.chat.isEmpty ? 0 : s.chat.last.id;
-            setState(() => _state = s);
-          },
+          withUids: w,
+          title: _chatTitle(s),
+          game: widget.ref,
+          initial: s.chat,
         ),
       ),
     );
     _chatOpen = false;
-    final read = await ChatRead.lastRead(widget.ref.code);
+    await _refreshChatRead();
+    _load();
+  }
+
+  Future<void> _refreshChatRead() async {
+    final s = _state;
+    if (s != null && _myUid != null) _chatReadLoaded = true;
+    final key = s == null ? null : _chatKeyOf(s);
+    final read = key == null ? 0 : await ChatRead.lastRead(key);
     final blocked = await FriendsApi.blocked();
     if (mounted) {
       setState(() {
@@ -64,12 +85,8 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     _seenChat = s.chat.isEmpty ? 0 : s.chat.last.id;
     if (seen == null || _chatOpen) return;
     final fresh = s.chat
-        .where((m) => m.id > seen && m.from != s.me)
-        .where(
-          (m) => !_blocked.contains(
-            s.players.where((p) => p.id == m.from).firstOrNull?.uid,
-          ),
-        );
+        .where((m) => m.id > seen && m.from != _myUid)
+        .where((m) => !_blocked.contains(m.from));
     if (fresh.isEmpty) return;
     final m = fresh.last;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -86,16 +103,11 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Chat-kortet på spilskærmen: seneste besked og knappen til chatten.
+  /// Chat-kortet: seneste besked og knappen til chatten med vennerne.
   List<Widget> _chat(TurnState s) {
-    final visible = s.chat
-        .where(
-          (m) => !_blocked.contains(
-            s.players.where((p) => p.id == m.from).firstOrNull?.uid,
-          ),
-        )
-        .toList();
-    final unread = ChatRead.unread(s, _chatRead, _blocked);
+    if (s.chatWith == null || s.chatWith!.isEmpty) return const [];
+    final visible = s.chat.where((m) => !_blocked.contains(m.from)).toList();
+    final unread = ChatRead.unread(s.chat, _chatRead, _myUid, _blocked);
     final last = visible.isEmpty ? null : visible.last;
     return [
       const SizedBox(height: 24),
@@ -112,7 +124,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            '${last.from == s.me ? tr('Dig') : last.name}: ${last.text}',
+            '${last.from == _myUid ? tr('Dig') : last.name}: ${last.text}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 16, color: Kort.inkSoft),
@@ -236,11 +248,9 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
-    ChatRead.lastRead(widget.ref.code).then((r) {
-      if (mounted) setState(() => _chatRead = r);
-    });
-    FriendsApi.blocked().then((b) {
-      if (mounted) setState(() => _blocked = b);
+    ChatApi.myId().then((id) {
+      if (mounted) setState(() => _myUid = id);
+      _refreshChatRead();
     });
     // Live: serveren siger til, så snart nogen gætter, kommer med eller går.
     _live = TurnLive(
@@ -271,7 +281,6 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     _soon?.cancel();
     _live.stop();
-    _chatState.dispose();
     super.dispose();
   }
 
@@ -296,6 +305,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         _state = s;
         _error = null;
       });
+      if (!_chatReadLoaded) _refreshChatRead();
       if (widget.shareOnOpen && !_shared) {
         _shared = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -424,12 +434,6 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    // Chat-skærmen følger med i spillet (efter denne tegning, ikke midt i den).
-    if (_chatState.value != _state) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _chatState.value = _state;
-      });
-    }
     final s = _state;
     return Scaffold(
       appBar: AppBar(
@@ -480,43 +484,45 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                     onRefresh: _load,
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                      children: [
-                        _hero(s),
-                        if (s.finished && s.players.length > 1)
-                          const AfterGameBoard(),
-                        if (s.waitingForPlayers) ...[
-                          const SizedBox(height: 16),
-                          _codeCard(),
-                        ],
-                        const SizedBox(height: 24),
-                        Text(
-                          tr('Stilling'),
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: Kort.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        ..._standings(s),
-                        if (s.players.length > 1 && !s.waitingForPlayers) ...[
-                          ..._chat(s),
-                          ..._reactions(s),
-                        ],
-                        if (s.history.isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          Text(
-                            tr('Runder'),
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: Kort.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          for (final r in s.history.reversed) _roundTile(s, r),
-                        ],
-                      ],
+                      children: s.finished
+                          ? _finishedView(s)
+                          : [
+                              _hero(s),
+                              if (s.waitingForPlayers) ...[
+                                const SizedBox(height: 16),
+                                _codeCard(),
+                              ],
+                              const SizedBox(height: 24),
+                              Text(
+                                tr('Stilling'),
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: Kort.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              ..._standings(s),
+                              if (s.players.length > 1 &&
+                                  !s.waitingForPlayers) ...[
+                                ..._chat(s),
+                                ..._reactions(s),
+                              ],
+                              if (s.history.isNotEmpty) ...[
+                                const SizedBox(height: 20),
+                                Text(
+                                  tr('Runder'),
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                    color: Kort.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                for (final r in s.history.reversed)
+                                  _roundTile(s, r),
+                              ],
+                            ],
                     ),
                   ),
                   if (s.finished)
@@ -527,6 +533,183 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
               ),
       ),
     );
+  }
+
+  bool _rematching = false;
+
+  /// Et nyt spil med de samme venner. [random]: tilfældigt sted og antal runder.
+  Future<void> _rematch({required bool random}) async {
+    final s = _state;
+    if (s == null || _rematching) return;
+    setState(() => _rematching = true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BouncingMascot(size: 90),
+            SizedBox(height: 12),
+            LoadingQuips(),
+          ],
+        ),
+      ),
+    );
+    try {
+      final myName = s.players.where((p) => p.id == s.me).firstOrNull?.name;
+      final user = await FriendsApi.credentials(myName ?? '');
+      final next = await TurnApi.rematch(
+        widget.ref,
+        random: random,
+        user: user,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => TurnScreen(ref: next)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _rematching = false);
+    }
+  }
+
+  /// Slutsiden: hvem vandt, pointene, udfordr igen og chatten. Runderne er
+  /// foldet sammen, så siden er til at overskue.
+  List<Widget> _finishedView(TurnState s) {
+    final sorted = [...s.players]..sort((a, b) => b.total.compareTo(a.total));
+    final won = sorted.first.id == s.me;
+    final tie = sorted.length > 1 && sorted[0].total == sorted[1].total;
+    final others = s.players
+        .where((p) => p.id != s.me && p.uid != null && p.uid != _myUid)
+        .map((p) => p.name)
+        .toList();
+    final canRematch = (s.chatWith?.isNotEmpty ?? false) && others.isNotEmpty;
+    return [
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.8),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Kort.ink, width: 2),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                ReactingMascot(happy: won, size: 80),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    tie
+                        ? tr('Uafgjort!')
+                        : won
+                        ? tr('Du vandt!')
+                        : tr('{name} vandt', {'name': sorted.first.name}),
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: Kort.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final p in sorted)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        p.id == s.me ? tr('Dig') : p.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: p.id == sorted.first.id
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                          color: Kort.ink,
+                          decoration: p.left
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      tr('{n} point', {'n': p.total}),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: p.id == sorted.first.id
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        color: Kort.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (s.players.length > 1)
+              AfterGameScore(uids: s.chatWith ?? const []),
+          ],
+        ),
+      ),
+      if (canRematch) ...[
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _rematching ? null : () => _rematch(random: true),
+          icon: const Icon(Icons.casino_outlined, size: 26),
+          label: Text(
+            tr('Udfordr {names} igen', {'names': trJoin(others)}),
+            textAlign: TextAlign.center,
+          ),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(58)),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            tr('Plonk vælger et tilfældigt sted.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Kort.inkSoft, fontSize: 15),
+          ),
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: _rematching ? null : () => _rematch(random: false),
+          child: Text(
+            tr('Eller samme sted igen: {place}', {'place': s.regionName}),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+      ..._chat(s),
+      if (s.history.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: Text(
+              tr('Se runderne'),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Kort.ink,
+              ),
+            ),
+            children: [for (final r in s.history) _roundTile(s, r)],
+          ),
+        ),
+      ],
+    ];
   }
 
   Widget _hero(TurnState s) {

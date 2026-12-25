@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chat.dart';
 import 'config.dart';
 
 /// Et spil på skift, som man selv er med i. Gemmes på telefonen.
@@ -83,28 +84,6 @@ class TurnRound {
   final List<TurnGuess> guesses;
 }
 
-/// En besked i spillets chat.
-class TurnChat {
-  const TurnChat(this.id, this.from, this.name, this.text, this.at);
-  final int id;
-  final String from;
-  final String name;
-  final String text;
-  final DateTime at;
-
-  static TurnChat? fromJson(Map<String, dynamic> j) {
-    final id = j['id'], from = j['from'], text = j['text'];
-    if (id is! num || from is! String || text is! String) return null;
-    return TurnChat(
-      id.toInt(),
-      from,
-      (j['name'] as String?) ?? '',
-      text,
-      DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
-    );
-  }
-}
-
 /// En hurtig reaktion i et spil (fast emoji, ingen fri tekst).
 class TurnReaction {
   const TurnReaction(this.id, this.from, this.name, this.round, this.kind);
@@ -144,10 +123,14 @@ class TurnState {
     this.updated,
     this.reactions = const [],
     this.chat = const [],
+    this.chatWith,
   });
 
-  /// Spillets chat (nyeste sidst).
-  final List<TurnChat> chat;
+  /// Chatten med vennerne i spillet (nyeste sidst). Den samme som på vennelisten.
+  final List<ChatMessage> chat;
+
+  /// Vennekoderne på de andre i chatten (null: ikke alle har en profil).
+  final List<String>? chatWith;
 
   /// De seneste hurtige reaktioner (nyeste sidst).
   final List<TurnReaction> reactions;
@@ -206,6 +189,7 @@ class TurnState {
       history: history,
       reactions: reactions,
       chat: chat,
+      chatWith: chatWith,
       players: [
         for (final p in players)
           TurnPlayer(
@@ -278,11 +262,8 @@ class TurnState {
             ),
           )
           .toList(),
-      chat: ((j['chat'] as List?) ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(TurnChat.fromJson)
-          .whereType<TurnChat>()
-          .toList(),
+      chat: ChatMessage.listFrom(j['chat']),
+      chatWith: (j['chatWith'] as List?)?.whereType<String>().toList(),
       reactions: ((j['reactions'] as List?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(TurnReaction.fromJson)
@@ -368,6 +349,33 @@ class TurnApi {
     );
     await TurnStore.add(ref);
     return ref;
+  }
+
+  /// Et nyt spil med de samme venner: tilfældige indstillinger, eller samme
+  /// sted igen. Vennerne får en invitation.
+  static Future<TurnRef> rematch(
+    TurnRef ref, {
+    required bool random,
+    required Map<String, String> user,
+  }) async {
+    final r = await http
+        .post(
+          _u('/api/turns/${ref.code}/rematch'),
+          body: jsonEncode({
+            'token': ref.token,
+            'user': user,
+            'random': random,
+          }),
+        )
+        .timeout(const Duration(seconds: 40));
+    final j = _decode(r);
+    final next = TurnRef(
+      j['code'] as String,
+      j['playerId'] as String,
+      j['token'] as String,
+    );
+    await TurnStore.add(next);
+    return next;
   }
 
   static Future<TurnRef> join(

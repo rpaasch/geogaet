@@ -16,6 +16,7 @@ export interface Env {
   TURN: DurableObjectNamespace<Turn>;
   USER: DurableObjectNamespace<User>;
   AUTH: DurableObjectNamespace<Auth>;
+  CHAT: DurableObjectNamespace<Chat>;
   /// Firebase-tjenestekontoens JSON (secret) – til notifikationer.
   FCM_SERVICE_ACCOUNT?: string;
   /// E-mail, som anmeldte chatbeskeder sendes til (secret).
@@ -690,6 +691,94 @@ async function latestVersions(): Promise<Record<string, { version: string; build
   }
 }
 
+/// Tilfældige indstillinger til "Udfordr igen": et af de store områder eller en dansk kommune.
+type RematchRequest = {
+  region: string;
+  areas?: string[];
+  place?: { name: string; lat: number; lng: number; km: number };
+  rounds: number;
+};
+
+async function randomGameRequest(): Promise<RematchRequest> {
+  const rounds = Math.random() < 0.7 ? 5 : 3;
+  if (Math.random() < 0.55) {
+    const big = ["dk", "uk", "eu", "cities", "world"].filter((r) => REGIONS[r]);
+    return { region: big[Math.floor(Math.random() * big.length)], rounds };
+  }
+  // Christiansø er for lille til Street View.
+  const kommuner = (await loadIndex()).filter((a) => a.id.startsWith("k") && a.id !== "k0411");
+  const k = kommuner[Math.floor(Math.random() * kommuner.length)];
+  return { region: "custom", areas: [k.id], rounds };
+}
+
+/// Opretter et spil på skift (evt. med venner, der får en invitation).
+async function createTurn(
+  env: Env,
+  ctx: ExecutionContext,
+  body: { name?: string; user?: { id?: string; secret?: string }; friends?: unknown } & Record<string, unknown>,
+): Promise<Response> {
+  const built = await buildGameConfig(body);
+  if ("error" in built) return json({ error: built.error }, 400);
+
+  const creator = await verifiedUser(env, body.user);
+  // Venner, der skal med fra start. De får spillet på deres liste uden kode.
+  let invited: { id: string; name: string }[] = [];
+  if (Array.isArray(body.friends) && body.friends.length > 0) {
+    const uid = creator ?? "";
+    if (!uid) return json({ error: "Ukendt bruger." }, 400);
+    const me = await env.USER.get(env.USER.idFromName(uid)).profile(String(body.user?.secret ?? ""));
+    if ("error" in me) return json(me, 400);
+    const ids = [...new Set(body.friends.map(String))].slice(0, MAX_PLAYERS - 1);
+    invited = me.friends.filter((f) => ids.includes(f.id));
+    if (invited.length !== ids.length) return json({ error: "Kun venner kan inviteres." }, 400);
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const code = newCode(6);
+    if (await env.ROOM.get(env.ROOM.idFromName(code)).exists()) continue;
+    const res = await env.TURN.get(env.TURN.idFromName(code)).create(
+      { ...built, code },
+      cleanName(body.name ?? null),
+      invited.map((f) => f.name),
+      creator ?? undefined,
+      invited.map((f) => f.id),
+    );
+    if (!res) continue;
+    if ("error" in res) return json(res, 400);
+    const { others, ...mine } = res;
+    await Promise.all([
+      ...invited.map((f, k) =>
+        env.USER.get(env.USER.idFromName(f.id)).addGame({ code, playerId: others[k].playerId, token: others[k].token }),
+      ),
+      ...(creator
+        ? [env.USER.get(env.USER.idFromName(creator)).addGame({ code, playerId: mine.playerId, token: mine.token })]
+        : []),
+    ]);
+    // De inviterede venner får en notifikation.
+    const who = cleanName(body.name ?? null);
+    for (const f of invited) {
+      ctx.waitUntil(
+        sendPush(
+          env,
+          f.id,
+          body.rematch === true
+            ? {
+                da: { title: `${who} udfordrer dig igen`, body: `Et nyt spil: ${built.regionName}. Spil nu eller når det passer dig.` },
+                en: { title: `${who} challenges you again`, body: `A new game: ${built.regionName}. Play now or whenever suits you.` },
+              }
+            : {
+                da: { title: `${who} vil spille med dig`, body: `Et nyt spil i Plonkadonk venter. Spil nu eller når det passer dig.` },
+                en: { title: `${who} wants to play with you`, body: `A new Plonkadonk game is waiting. Play now or whenever suits you.` },
+              },
+          { code, type: "invite" },
+        ),
+      );
+    }
+    return json(mine);
+  }
+  return json({ error: "Kunne ikke oprette spillet." }, 500);
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -866,66 +955,7 @@ export default {
 
     // ---- spil på skift (hver sin telefon, hver sin tur)
     if (url.pathname === "/api/turns" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as {
-        name?: string;
-        user?: { id?: string; secret?: string };
-        friends?: unknown;
-      };
-      const built = await buildGameConfig(body);
-      if ("error" in built) return json({ error: built.error }, 400);
-
-      const creator = await verifiedUser(env, body.user);
-      // Venner, der skal med fra start. De får spillet på deres liste uden kode.
-      let invited: { id: string; name: string }[] = [];
-      if (Array.isArray(body.friends) && body.friends.length > 0) {
-        const uid = creator ?? "";
-        if (!uid) return json({ error: "Ukendt bruger." }, 400);
-        const me = await env.USER.get(env.USER.idFromName(uid)).profile(String(body.user?.secret ?? ""));
-        if ("error" in me) return json(me, 400);
-        const ids = [...new Set(body.friends.map(String))].slice(0, MAX_PLAYERS - 1);
-        invited = me.friends.filter((f) => ids.includes(f.id));
-        if (invited.length !== ids.length) return json({ error: "Kun venner kan inviteres." }, 400);
-      }
-
-      for (let i = 0; i < 5; i++) {
-        const code = newCode(6);
-        if (await env.ROOM.get(env.ROOM.idFromName(code)).exists()) continue;
-        const res = await env.TURN.get(env.TURN.idFromName(code)).create(
-          { ...built, code },
-          cleanName(body.name ?? null),
-          invited.map((f) => f.name),
-          creator ?? undefined,
-          invited.map((f) => f.id),
-        );
-        if (!res) continue;
-        if ("error" in res) return json(res, 400);
-        const { others, ...mine } = res;
-        await Promise.all([
-          ...invited.map((f, k) =>
-            env.USER.get(env.USER.idFromName(f.id)).addGame({ code, playerId: others[k].playerId, token: others[k].token }),
-          ),
-          ...(creator
-            ? [env.USER.get(env.USER.idFromName(creator)).addGame({ code, playerId: mine.playerId, token: mine.token })]
-            : []),
-        ]);
-        // De inviterede venner får en notifikation.
-        const who = cleanName(body.name ?? null);
-        for (const f of invited) {
-          ctx.waitUntil(
-            sendPush(
-              env,
-              f.id,
-              {
-                da: { title: `${who} vil spille med dig`, body: `Et nyt spil i Plonkadonk venter. Spil nu eller når det passer dig.` },
-                en: { title: `${who} wants to play with you`, body: `A new Plonkadonk game is waiting. Play now or whenever suits you.` },
-              },
-              { code, type: "invite" },
-            ),
-          );
-        }
-        return json(mine);
-      }
-      return json({ error: "Kunne ikke oprette spillet." }, 500);
+      return createTurn(env, ctx, (await request.json().catch(() => ({}))) as Record<string, unknown>);
     }
 
     // ---- brugere og venner
@@ -938,6 +968,28 @@ export default {
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
     }
+    // ---- chat mellem venner (lever videre fra spil til spil)
+    const chatMatch = url.pathname.match(/^\/api\/chats(\/send|\/report)?$/);
+    if (chatMatch && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const u = body.user as { id?: unknown; secret?: unknown } | undefined;
+      const uid = String(u?.id ?? "").toUpperCase();
+      if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt bruger." }, 400);
+      const me = await env.USER.get(env.USER.idFromName(uid)).chatIdentity(String(u?.secret ?? ""));
+      if (!me) return json({ error: "Ukendt bruger." }, 400);
+      const others = Array.isArray(body.with)
+        ? [...new Set(body.with.map((x) => String(x).toUpperCase()))].filter((x) => x !== uid).slice(0, MAX_PLAYERS - 1)
+        : [];
+      if (others.length === 0) return json({ error: "Vælg en ven." }, 400);
+      // Man kan kun skrive med sine venner.
+      if (!others.every((o) => me.friends.includes(o))) return json({ error: "Kun venner kan chatte." }, 400);
+      const members = [uid, ...others];
+      const stub = chatStub(env, members);
+      if (chatMatch[1] === "/send") return json(await stub.post(members, uid, me.name, String(body.text ?? "")));
+      if (chatMatch[1] === "/report") return json(await stub.report(members, uid, me.name, Number(body.id)));
+      return json(await stub.read(members, uid));
+    }
+
     const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push|block)$/);
     if (userMatch && request.method === "POST") {
       const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
@@ -994,7 +1046,7 @@ export default {
         return json(await stub.profile(secret));
       }
     }
-    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave|\/react|\/chat|\/report)?$/);
+    const turnMatch = url.pathname.match(/^\/api\/turns\/([A-Za-z0-9]{6})(\/join|\/guess|\/leave|\/react|\/chat|\/report|\/rematch)?$/);
     if (turnMatch) {
       const stub = env.TURN.get(env.TURN.idFromName(turnMatch[1].toUpperCase()));
       if (request.method === "GET") {
@@ -1019,6 +1071,19 @@ export default {
         // Spillet fjernes fra ens profil, så det ikke kommer tilbage ved gendannelse.
         for (const uid of res.uids) await env.USER.get(env.USER.idFromName(uid)).removeGame(turnMatch[1].toUpperCase());
         return json({ ok: true, deleted: res.deleted });
+      }
+      if (turnMatch[2] === "/rematch" && request.method === "POST") {
+        // Et nyt spil med de samme venner – tilfældigt eller samme sted igen.
+        const info = await stub.rematchInfo(String(body.token ?? ""));
+        if ("error" in info) return json(info, 400);
+        const req = body.random === true ? await randomGameRequest() : info.same;
+        return createTurn(env, ctx, {
+          ...req,
+          name: info.name,
+          user: body.user as { id?: string; secret?: string },
+          friends: info.others,
+          rematch: true,
+        });
       }
       if (turnMatch[2] === "/chat" && request.method === "POST") {
         return json(await stub.chat(String(body.token ?? ""), String(body.text ?? "")));
@@ -2004,6 +2069,7 @@ export class Turn extends DurableObject<Env> {
       here: this.here(),
       // Chatten – uden beskeder fra dem, man har blokeret.
       chat: await this.chatFor(g, me),
+      chatWith: me.uid ? (this.chatMembers(g)?.filter((u) => u !== me.uid) ?? null) : null,
       // De seneste hurtige reaktioner (nyeste sidst).
       reactions: (g.reactions ?? []).slice(-10).map((x) => ({
         id: x.id,
@@ -2066,105 +2132,70 @@ export class Turn extends DurableObject<Env> {
     return this.view(token);
   }
 
-  /// Chatten, som [me] ser den: de seneste 60 beskeder, minus blokerede.
-  private async chatFor(g: TurnGame, me: TurnPlayer) {
-    const list = (g.chat ?? []).slice(-60);
-    let blocked: string[] = [];
-    if (me.uid && list.length) {
-      try {
-        blocked = await this.env.USER.get(this.env.USER.idFromName(me.uid)).blockedList();
-      } catch {}
-    }
-    return list
-      .filter((m) => {
-        const from = g.players.find((p) => p.id === m.from);
-        return !(from?.uid && blocked.includes(from.uid));
-      })
-      .map((m) => ({
-        id: m.id,
-        from: m.from,
-        name: g.players.find((p) => p.id === m.from)?.name ?? "",
-        text: m.text,
-        at: m.at,
-      }));
+  /// Det, der skal til for at starte et nyt spil med de samme: navn, vennerne og indstillingerne.
+  async rematchInfo(
+    token: string,
+  ): Promise<{ error: string } | { name: string; others: string[]; same: RematchRequest }> {
+    const g = await this.load();
+    if (!g) return { error: "Spillet findes ikke længere." };
+    const me = g.players.find((p) => p.token === token);
+    if (!me) return { error: "Du er ikke med i dette spil." };
+    const others = [...new Set(g.players.filter((p) => p.id !== me.id && p.uid && p.uid !== me.uid).map((p) => p.uid!))];
+    if (others.length === 0) return { error: "Der er ingen venner at udfordre." };
+    const c = g.cfg;
+    const same: RematchRequest =
+      c.region === "custom"
+        ? { region: "custom", areas: c.areas, rounds: g.locations.length }
+        : c.region === "point" && c.circle
+          ? { region: "point", place: { name: c.regionName, ...c.circle }, rounds: g.locations.length }
+          : { region: c.region, rounds: g.locations.length };
+    return { name: me.name, others, same };
   }
 
-  /// En chatbesked fra [token]. Højst én pr. sekund og 30 pr. 10 minutter.
+  /// Gruppens profil-id'er, hvis alle i spillet har en profil. Så deler spillet chat
+  /// med vennerne – den samme chat, som lever videre fra spil til spil.
+  private chatMembers(g: TurnGame): string[] | null {
+    const uids = g.players.map((p) => p.uid);
+    if (uids.some((u) => !u)) return null;
+    const set = [...new Set(uids as string[])];
+    return set.length >= 2 ? set : null;
+  }
+
+  /// Chatten, som [me] ser den: de seneste beskeder, minus blokerede.
+  private async chatFor(g: TurnGame, me: TurnPlayer) {
+    const members = this.chatMembers(g);
+    if (!members || !me.uid) return [];
+    try {
+      const r = await chatStub(this.env, members).read(members, me.uid);
+      return "error" in r ? [] : r.messages;
+    } catch {
+      return [];
+    }
+  }
+
+  /// En chatbesked fra [token] til vennerne i spillet.
   async chat(token: string, text: string) {
     const g = await this.load();
     if (!g) return { error: "Spillet findes ikke længere." };
     const me = g.players.find((p) => p.token === token);
     if (!me) return { error: "Du er ikke med i dette spil." };
-    if (me.left) return { error: "Du har forladt spillet." };
-    const t = cleanChat(text);
-    if (!t) return { error: "Skriv en besked." };
-    const list = (g.chat ??= []);
-    const now = Date.now();
-    const mine = list.filter((m) => m.from === me.id);
-    if (mine.length && now - mine[mine.length - 1].at < 1000) return { error: "Vent et øjeblik." };
-    if (mine.filter((m) => now - m.at < 600_000).length >= 30) {
-      return { error: "Du har skrevet mange beskeder. Vent lidt." };
-    }
-    list.push({ id: (list[list.length - 1]?.id ?? 0) + 1, from: me.id, text: t, at: now });
-    g.chat = list.slice(-100);
-    await this.save();
-    const short = t.length > 100 ? t.slice(0, 99) + "…" : t;
-    const others = g.players.filter((p) => p.id !== me.id);
-    // Dem, der har blokeret afsenderen, får ingen notifikation.
-    const targets: TurnPlayer[] = [];
-    for (const p of others) {
-      if (p.uid && me.uid) {
-        try {
-          if ((await this.env.USER.get(this.env.USER.idFromName(p.uid)).blockedList()).includes(me.uid)) continue;
-        } catch {}
-      }
-      targets.push(p);
-    }
-    this.push(targets, { da: { title: me.name, body: short }, en: { title: me.name, body: short } }, "chat");
+    const members = this.chatMembers(g);
+    if (!members || !me.uid) return { error: "Chatten kræver, at alle i spillet har en profil." };
+    const r = await chatStub(this.env, members).post(members, me.uid, me.name, text, g.code);
+    if ("error" in r) return r;
+    this.notify();
     return this.view(token);
   }
 
-  /// Anmeld en besked: den sendes til Plonkadonks e-mail med spillets kode.
+  /// Anmeld en besked: den sendes til Plonkadonks e-mail.
   async report(token: string, messageId: number) {
     const g = await this.load();
     if (!g) return { error: "Spillet findes ikke længere." };
     const me = g.players.find((p) => p.token === token);
     if (!me) return { error: "Du er ikke med i dette spil." };
-    const msg = (g.chat ?? []).find((m) => m.id === messageId);
-    if (!msg) return { error: "Beskeden findes ikke længere." };
-    const now = Date.now();
-    g.reports = (g.reports ?? []).filter((t) => now - t < 3600_000);
-    if (g.reports.length >= 10) return { ok: true };
-    g.reports.push(now);
-    await this.ctx.storage.put("game", g);
-    const from = g.players.find((p) => p.id === msg.from);
-    const lines = [
-      `Anmeldt besked i spil ${g.code}`,
-      ``,
-      `Fra: ${from?.name ?? "?"} (spiller ${msg.from}, profil ${from?.uid ?? "uden"})`,
-      `Anmeldt af: ${me.name} (spiller ${me.id}, profil ${me.uid ?? "uden"})`,
-      `Tidspunkt: ${new Date(msg.at).toISOString()}`,
-      ``,
-      `Besked:`,
-      msg.text,
-    ];
-    // Adressen er en hemmelig værdi på serveren (REPORT_TO) – ikke i det offentlige repo.
-    if (!this.env.REPORT_TO) {
-      console.log(JSON.stringify({ fejl: "anmeldelse", kode: "REPORT_TO mangler" }));
-      return { ok: true };
-    }
-    try {
-      await this.env.EMAIL.send({
-        to: this.env.REPORT_TO,
-        from: MAIL_FROM,
-        subject: `Plonkadonk: anmeldt besked i ${g.code}`,
-        text: lines.join("\n"),
-        html: `<pre style="font-family:inherit;white-space:pre-wrap">${lines.join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`,
-      });
-    } catch (e) {
-      console.log(JSON.stringify({ fejl: "anmeldelse", kode: String(e).slice(0, 200) }));
-    }
-    return { ok: true };
+    const members = this.chatMembers(g);
+    if (!members || !me.uid) return { error: "Beskeden findes ikke længere." };
+    return chatStub(this.env, members).report(members, me.uid, me.name, messageId);
   }
 
   /// En hurtig reaktion fra [token]. Højst 3 pr. spiller pr. runde og ikke
@@ -2317,6 +2348,12 @@ export class User extends DurableObject<Env> {
     return (await this.auth(secret)) !== null;
   }
 
+  /// Navn og venner, hvis hemmeligheden passer (til chatten).
+  async chatIdentity(secret: string): Promise<{ name: string; friends: string[] } | null> {
+    const d = await this.auth(secret);
+    return d ? { name: d.name, friends: d.friends } : null;
+  }
+
   async publicName(): Promise<string | null> {
     return (await this.load())?.name ?? null;
   }
@@ -2387,6 +2424,9 @@ export class User extends DurableObject<Env> {
           stats: pub?.stats ?? { games: 0, wins: 0, points: 0 },
           h2h: d.h2h?.[id] ?? { w: 0, l: 0, d: 0 },
           lastPlayed: pub?.lastPlayed ?? null,
+          chat: await chatStub(this.env, [d.id, id])
+            .last()
+            .catch(() => null),
         };
       }),
     );
@@ -2605,4 +2645,160 @@ export class Auth extends DurableObject<Env> {
   async emailFor(): Promise<string | null> {
     return (await this.ctx.storage.get<AuthData>("auth"))?.email ?? null;
   }
+}
+
+// ---------------------------------------------------------------- chat mellem venner
+
+/// Nøglen til en chat: gruppens profil-id'er, sorteret. Samme venner = samme chat,
+/// uanset hvilket spil de er i.
+function chatKey(uids: string[]): string {
+  return [...new Set(uids)].sort().join("-");
+}
+
+interface FriendChatMessage {
+  id: number;
+  /// Afsenderens profil-id.
+  from: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
+interface FriendChatData {
+  members: string[];
+  messages: FriendChatMessage[];
+  /// Dem, der har fået en notifikation og ikke har læst siden (så de ikke får én pr. besked).
+  pushed: string[];
+  reports: number[];
+}
+
+/// Chatten mellem en gruppe venner. Den lever videre fra spil til spil.
+export class Chat extends DurableObject<Env> {
+  private data: FriendChatData | null = null;
+
+  private async load(members: string[]): Promise<FriendChatData> {
+    if (!this.data) {
+      this.data = (await this.ctx.storage.get<FriendChatData>("chat")) ?? {
+        members: [...new Set(members)].sort(),
+        messages: [],
+        pushed: [],
+        reports: [],
+      };
+    }
+    return this.data;
+  }
+
+  private async save() {
+    await this.ctx.storage.put("chat", this.data!);
+  }
+
+  /// Beskederne, som [viewer] ser dem (minus dem fra blokerede). Nulstiller notifikationen.
+  async read(members: string[], viewer: string) {
+    const d = await this.load(members);
+    if (!d.members.includes(viewer)) return { error: "Du er ikke med i denne chat." } as const;
+    if (d.pushed.includes(viewer)) {
+      d.pushed = d.pushed.filter((u) => u !== viewer);
+      await this.save();
+    }
+    let blocked: string[] = [];
+    if (d.messages.length) {
+      try {
+        blocked = await this.env.USER.get(this.env.USER.idFromName(viewer)).blockedList();
+      } catch {}
+    }
+    return {
+      key: chatKey(d.members),
+      messages: d.messages.slice(-60).filter((m) => !blocked.includes(m.from)),
+    };
+  }
+
+  /// Seneste besked (til "ulæste" på vennelisten).
+  async last(): Promise<{ id: number; from: string; at: number } | null> {
+    const d = (await this.ctx.storage.get<FriendChatData>("chat")) ?? null;
+    const m = d?.messages[d.messages.length - 1];
+    return m ? { id: m.id, from: m.from, at: m.at } : null;
+  }
+
+  /// En besked fra [from]. Højst én pr. sekund og 30 pr. 10 minutter.
+  async post(members: string[], from: string, name: string, text: string, game?: string) {
+    const d = await this.load(members);
+    if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
+    const t = cleanChat(text);
+    if (!t) return { error: "Skriv en besked." } as const;
+    const now = Date.now();
+    const mine = d.messages.filter((m) => m.from === from);
+    if (mine.length && now - mine[mine.length - 1].at < 1000) return { error: "Vent et øjeblik." } as const;
+    if (mine.filter((m) => now - m.at < 600_000).length >= 30) {
+      return { error: "Du har skrevet mange beskeder. Vent lidt." } as const;
+    }
+    d.messages.push({ id: (d.messages[d.messages.length - 1]?.id ?? 0) + 1, from, name, text: t, at: now });
+    d.messages = d.messages.slice(-200);
+    // Én notifikation, indtil modtageren har læst – ikke én pr. besked.
+    const targets: string[] = [];
+    for (const uid of d.members) {
+      if (uid === from || d.pushed.includes(uid)) continue;
+      try {
+        if ((await this.env.USER.get(this.env.USER.idFromName(uid)).blockedList()).includes(from)) continue;
+      } catch {}
+      targets.push(uid);
+    }
+    d.pushed = [...d.pushed, ...targets];
+    await this.save();
+    const short = t.length > 100 ? t.slice(0, 99) + "…" : t;
+    const key = chatKey(d.members);
+    for (const uid of targets) {
+      this.ctx.waitUntil(
+        sendPush(
+          this.env,
+          uid,
+          { da: { title: name, body: short }, en: { title: name, body: short } },
+          { type: "chat", chat: key, name, ...(game ? { code: game } : {}) },
+        ),
+      );
+    }
+    return { ok: true } as const;
+  }
+
+  /// Anmeld en besked: den sendes til Plonkadonks e-mail.
+  async report(members: string[], viewer: string, viewerName: string, id: number) {
+    const d = await this.load(members);
+    if (!d.members.includes(viewer)) return { error: "Du er ikke med i denne chat." } as const;
+    const msg = d.messages.find((m) => m.id === id);
+    if (!msg) return { error: "Beskeden findes ikke længere." } as const;
+    const now = Date.now();
+    d.reports = d.reports.filter((t) => now - t < 3600_000);
+    if (d.reports.length >= 10) return { ok: true } as const;
+    d.reports.push(now);
+    await this.save();
+    const lines = [
+      `Anmeldt besked i chatten ${chatKey(d.members)}`,
+      ``,
+      `Fra: ${msg.name} (profil ${msg.from})`,
+      `Anmeldt af: ${viewerName} (profil ${viewer})`,
+      `Tidspunkt: ${new Date(msg.at).toISOString()}`,
+      ``,
+      `Besked:`,
+      msg.text,
+    ];
+    if (!this.env.REPORT_TO) {
+      console.log(JSON.stringify({ fejl: "anmeldelse", kode: "REPORT_TO mangler" }));
+      return { ok: true } as const;
+    }
+    try {
+      await this.env.EMAIL.send({
+        to: this.env.REPORT_TO,
+        from: MAIL_FROM,
+        subject: `Plonkadonk: anmeldt besked fra ${msg.name}`,
+        text: lines.join("\n"),
+        html: `<pre style="font-family:inherit;white-space:pre-wrap">${lines.join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`,
+      });
+    } catch (e) {
+      console.log(JSON.stringify({ fejl: "anmeldelse", kode: String(e).slice(0, 200) }));
+    }
+    return { ok: true } as const;
+  }
+}
+
+function chatStub(env: Env, members: string[]) {
+  return env.CHAT.get(env.CHAT.idFromName(chatKey(members)));
 }
