@@ -434,7 +434,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         titleSpacing: Navigator.of(context).canPop() ? 0 : 16,
         title: Row(
           children: [
-            _Avatar(name: widget.title, size: 38),
+            ChatAvatar(name: widget.title, size: 38),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -581,8 +581,8 @@ bool emojiOnly(String text) {
 // -------------------------------------------------------------- byggeklodser
 
 /// En rund cirkel med forbogstavet, i en farve der følger navnet.
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.name, this.size = 30});
+class ChatAvatar extends StatelessWidget {
+  const ChatAvatar({super.key, required this.name, this.size = 30});
   final String name;
   final double size;
 
@@ -885,7 +885,10 @@ class _MessageRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (showAvatar) ...[
-                SizedBox(width: 34, child: last ? _Avatar(name: name) : null),
+                SizedBox(
+                  width: 34,
+                  child: last ? ChatAvatar(name: name) : null,
+                ),
                 const SizedBox(width: 6),
               ],
               Flexible(child: bubble),
@@ -935,7 +938,7 @@ class _TypingRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (avatar) ...[
-              _Avatar(name: names.first),
+              ChatAvatar(name: names.first),
               const SizedBox(width: 10),
             ],
             Container(

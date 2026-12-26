@@ -33,6 +33,7 @@ import '../places.dart';
 import '../scroll_hint.dart';
 import '../gift.dart';
 import 'chat_screen.dart';
+import 'chats_screen.dart';
 import 'email_login.dart';
 import 'friends_board.dart';
 import 'friends_screen.dart';
@@ -256,18 +257,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// Vennelisten – en genvej til spil med venner.
-  /// Venner-ikonet med et rødt tal, når der er ulæste beskeder.
-  Widget _friendsIcon() {
-    final n = _attention.unreadFriends.length;
-    return Semantics(
-      label: n == 0 ? null : tr('{n} med nye beskeder', {'n': n}),
-      child: Badge(
+  /// Alle samtaler samlet ét sted: et ikon med et rødt tal for ulæste.
+  Widget _chatsButton() {
+    final n = _attention.chats.length;
+    return IconButton(
+      tooltip: n == 0 ? tr('Samtaler') : tr('Samtaler – {n} ulæste', {'n': n}),
+      onPressed: _openChats,
+      icon: Badge(
         isLabelVisible: n > 0,
         backgroundColor: Kort.pin,
         label: Text('$n'),
-        child: const Icon(Icons.people_alt_rounded),
+        child: const Icon(Icons.chat_bubble_outline_rounded, color: Kort.ink),
       ),
     );
+  }
+
+  Future<void> _openChats() async {
+    if (!await _ensureName() || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatsScreen(name: _name.text.trim()),
+      ),
+    );
+    _loadTurns();
   }
 
   Future<void> _openFriends() async {
@@ -371,7 +383,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Røde markeringer og tallet på app-ikonet.
   Future<void> _refreshAttention() async {
-    final a = await Attention.of(_turns, _profile);
+    var threads = const <ChatThread>[];
+    try {
+      threads = await ChatApi.threads();
+    } catch (_) {}
+    final a = await Attention.of(_turns, _profile, threads);
     if (!mounted) return;
     setState(() => _attention = a);
     Attention.showOnIcon(a.count);
@@ -708,13 +724,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      TextButton.icon(
-                        onPressed: _openFriends,
-                        icon: _friendsIcon(),
-                        label: Text(tr('Venner')),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _chatsButton(),
+                          TextButton.icon(
+                            onPressed: _openFriends,
+                            icon: const Icon(Icons.people_alt_rounded),
+                            label: Text(tr('Venner')),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -757,16 +779,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton.icon(
-                                    onPressed: _openFriends,
-                                    icon: _friendsIcon(),
-                                    label: Text(tr('Venner')),
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(0, 44),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    _chatsButton(),
+                                    TextButton.icon(
+                                      onPressed: _openFriends,
+                                      icon: const Icon(
+                                        Icons.people_alt_rounded,
+                                      ),
+                                      label: Text(tr('Venner')),
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(0, 44),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                                 newGame,
                                 const SizedBox(height: 8),

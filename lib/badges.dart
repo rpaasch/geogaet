@@ -32,8 +32,9 @@ class Attention {
 
   static Future<Attention> of(
     List<(TurnRef, TurnState?)> turns,
-    Profile? profile,
-  ) async {
+    Profile? profile, [
+    List<ChatThread> threads = const [],
+  ]) async {
     final me = await ChatApi.myId();
     final blocked = await FriendsApi.blocked();
     final myTurn = <String>{};
@@ -68,6 +69,12 @@ class Attention {
           chats.add(key);
         }
       }
+    }
+    // Alle samtaler (også grupper uden for de spil, der står på listen).
+    for (final t in threads) {
+      final l = t.last;
+      if (l == null || l.from == me || blocked.contains(l.from)) continue;
+      if (l.id > await ChatRead.lastRead(t.key)) chats.add(t.key);
     }
     return Attention(
       myTurn: myTurn,

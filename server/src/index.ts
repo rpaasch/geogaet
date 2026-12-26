@@ -1054,11 +1054,12 @@ export default {
       return json(await stub.read(members, uid));
     }
 
-    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push|block)$/);
+    const userMatch = url.pathname.match(/^\/api\/users\/([A-Za-z0-9]{7})\/(me|friends|unfriend|games|push|block|chats)$/);
     if (userMatch && request.method === "POST") {
       const stub = env.USER.get(env.USER.idFromName(userMatch[1].toUpperCase()));
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const secret = String(body.secret ?? "");
+      if (userMatch[2] === "chats") return json(await stub.chatList(secret));
       if (userMatch[2] === "block") {
         const uid = String(body.uid ?? "").toUpperCase();
         if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt spiller." }, 400);
@@ -2367,6 +2368,8 @@ interface UserData {
   blocked?: string[];
   /// Det, der venter: "game:KODE" (din tur) og "chat:NØGLE" (ulæst), med tidspunkt.
   attention?: Record<string, number>;
+  /// Samtalerne, man er med i: deltagerne og den seneste besked.
+  chats?: Record<string, { members: string[]; last: ChatSummary }>;
 }
 
 interface Stats {
@@ -2459,6 +2462,55 @@ export class User extends DurableObject<Env> {
 
   async checkSecret(secret: string): Promise<boolean> {
     return (await this.auth(secret)) !== null;
+  }
+
+  /// En ny besked i samtalen [key]. Højst 100 samtaler huskes.
+  async noteChat(key: string, members: string[], last: ChatSummary) {
+    const d = await this.load();
+    if (!d) return;
+    const chats = (d.chats ??= {});
+    chats[key] = { members, last };
+    const keys = Object.keys(chats);
+    if (keys.length > 100) {
+      keys.sort((a, b) => chats[a].last.at - chats[b].last.at);
+      for (const k of keys.slice(0, keys.length - 100)) delete chats[k];
+    }
+    await this.save();
+  }
+
+  /// Alle samtaler, nyeste først, med navnene på de andre. Venner, man har
+  /// skrevet med, før listen fandtes, kommer med via deres chat.
+  async chatList(secret: string) {
+    const d = await this.auth(secret);
+    if (!d) return { error: "Ukendt bruger." } as const;
+    const chats = { ...(d.chats ?? {}) };
+    await Promise.all(
+      d.friends.map(async (f) => {
+        const members = [d.id, f];
+        const key = chatKey(members);
+        if (chats[key]) return;
+        const last = await chatStub(this.env, members).summary().catch(() => null);
+        if (last) chats[key] = { members, last };
+      }),
+    );
+    const names = new Map<string, string>();
+    await Promise.all(
+      [...new Set(Object.values(chats).flatMap((c) => c.members))]
+        .filter((u) => u !== d.id)
+        .map(async (u) => names.set(u, (await this.env.USER.get(this.env.USER.idFromName(u)).publicName()) ?? "?")),
+    );
+    const blocked = d.blocked ?? [];
+    return {
+      chats: Object.entries(chats)
+        .map(([key, c]) => ({
+          key,
+          with: c.members.filter((m) => m !== d.id).map((m) => ({ id: m, name: names.get(m) ?? "?" })),
+          last: blocked.includes(c.last.from) ? null : c.last,
+          friends: c.members.every((m) => m === d.id || d.friends.includes(m)),
+        }))
+        .filter((c) => c.with.length > 0)
+        .sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)),
+    };
   }
 
   /// Navn og venner, hvis hemmeligheden passer (til chatten).
@@ -2794,6 +2846,16 @@ function imageType(b: Uint8Array): string | null {
   return null;
 }
 
+/// Den seneste besked i en samtale (til listen over samtaler).
+interface ChatSummary {
+  id: number;
+  from: string;
+  name: string;
+  text: string;
+  image: boolean;
+  at: number;
+}
+
 interface ChatSocket {
   uid: string;
   members: string[];
@@ -2953,6 +3015,13 @@ export class Chat extends DurableObject<Env> {
     };
   }
 
+  /// Seneste besked som opsummering (til listen over samtaler).
+  async summary(): Promise<ChatSummary | null> {
+    const d = (await this.ctx.storage.get<FriendChatData>("chat")) ?? null;
+    const m = d?.messages[d.messages.length - 1];
+    return m ? { id: m.id, from: m.from, name: m.name, text: m.text, image: !!m.image, at: m.at } : null;
+  }
+
   /// Seneste besked (til "ulæste" på vennelisten).
   async last(): Promise<{ id: number; from: string; at: number } | null> {
     const d = (await this.ctx.storage.get<FriendChatData>("chat")) ?? null;
@@ -3034,6 +3103,11 @@ export class Chat extends DurableObject<Env> {
       at: now,
       ...(image ? { image } : {}),
     });
+    // Samtalen står på hver deltagers liste over samtaler.
+    const latest: ChatSummary = { id: d.messages[d.messages.length - 1].id, from, name, text, image: !!image, at: now };
+    for (const uid of d.members) {
+      this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(uid)).noteChat(chatKey(d.members), d.members, latest));
+    }
     // De ældste beskeder ryger – og deres billeder med.
     const dropped = d.messages.slice(0, Math.max(0, d.messages.length - 200));
     d.messages = d.messages.slice(-200);

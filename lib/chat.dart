@@ -66,6 +66,24 @@ class ChatImage {
   }
 }
 
+/// En samtale på listen over samtaler.
+class ChatThread {
+  const ChatThread({
+    required this.key,
+    required this.withUsers,
+    required this.last,
+  });
+  final String key;
+
+  /// De andre i samtalen: (vennekode, navn).
+  final List<({String id, String name})> withUsers;
+
+  /// Den seneste besked (null: ingen, eller fra en, man har blokeret).
+  final ChatMessage? last;
+
+  List<String> get withUids => [for (final u in withUsers) u.id];
+}
+
 /// Nøglen til en chat: gruppens vennekoder, sorteret. Samme venner = samme
 /// chat, uanset hvilket spil de er i.
 String chatKey(Iterable<String> uids) {
@@ -117,6 +135,47 @@ class ChatApi {
     }
     if (j['error'] != null) throw ChatException(tr(j['error'] as String));
     return j;
+  }
+
+  /// Alle samtaler, nyeste først.
+  static Future<List<ChatThread>> threads() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('user_id');
+    final secret = prefs.getString('user_secret');
+    if (id == null || secret == null) return const [];
+    final r = await http
+        .post(_u('/api/users/$id/chats'), body: jsonEncode({'secret': secret}))
+        .timeout(const Duration(seconds: 15));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map || j['error'] != null) {
+      throw ChatException(
+        tr(
+          (j is Map ? j['error'] as String? : null) ??
+              'Serveren svarede ikke ordentligt. Prøv igen.',
+        ),
+      );
+    }
+    return [
+      for (final c in (j['chats'] as List? ?? const []).whereType<Map>())
+        if (c['key'] is String)
+          ChatThread(
+            key: c['key'] as String,
+            withUsers: [
+              for (final w in (c['with'] as List? ?? const []).whereType<Map>())
+                (id: '${w['id']}', name: '${w['name'] ?? '?'}'),
+            ],
+            last: c['last'] is Map
+                ? () {
+                    final l = (c['last'] as Map).cast<String, dynamic>();
+                    return ChatMessage.fromJson({
+                      ...l,
+                      if (l['image'] == true)
+                        'image': {'id': '', 'w': 0, 'h': 0},
+                    });
+                  }()
+                : null,
+          ),
+    ];
   }
 
   static Future<List<ChatMessage>> read(List<String> withUids) async =>

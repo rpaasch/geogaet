@@ -11,6 +11,7 @@ import 'package:geogaet/main.dart';
 import 'package:geogaet/mascot.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Forsiden med spil i gang og venner. Kør:
@@ -97,6 +98,54 @@ void main() {
     final m = RegExp(r'^/api/turns/([A-Z0-9]{6})$').firstMatch(path);
     if (m != null) {
       body = view(m[1]!);
+    } else if (path.endsWith('/chats')) {
+      body = {
+        'chats': [
+          {
+            'key': 'b-u1',
+            'with': [
+              {'id': 'b', 'name': 'Maja'},
+            ],
+            'last': {
+              'id': 5,
+              'from': 'b',
+              'name': 'Maja',
+              'text': 'Revanche i aften?',
+              'image': false,
+              'at': DateTime(2026, 12, 26, 18).millisecondsSinceEpoch,
+            },
+          },
+          {
+            'key': 'a-c-u1',
+            'with': [
+              {'id': 'a', 'name': 'Line'},
+              {'id': 'c', 'name': 'Mormor Grethe'},
+            ],
+            'last': {
+              'id': 9,
+              'from': 'c',
+              'name': 'Mormor Grethe',
+              'text': '',
+              'image': true,
+              'at': DateTime(2026, 12, 25, 11).millisecondsSinceEpoch,
+            },
+          },
+          {
+            'key': 'a-u1',
+            'with': [
+              {'id': 'a', 'name': 'Line'},
+            ],
+            'last': {
+              'id': 2,
+              'from': 'u1',
+              'name': 'Rasmus',
+              'text': 'Godt spillet!',
+              'image': false,
+              'at': DateTime(2026, 12, 20, 9).millisecondsSinceEpoch,
+            },
+          },
+        ],
+      };
     } else if (path.endsWith('/me')) {
       body = {
         'id': 'u1',
@@ -163,6 +212,10 @@ void main() {
       );
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(tester.view.reset);
+      tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+        const EventChannel('com.llfbandit.app_links/events'),
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
       await http.runWithClient(() async {
         await tester.pumpWidget(const PlonkadonkApp());
         for (var i = 0; i < 20; i++) {
@@ -172,6 +225,20 @@ void main() {
           find.byType(PlonkadonkApp),
           matchesGoldenFile('out/home_games_$label.png'),
         );
+        if (label == 'telefon') {
+          await tester.tap(
+            find.byWidgetPredicate(
+              (w) => w is Tooltip && (w.message ?? '').startsWith('Samtaler'),
+            ),
+          );
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          await expectLater(
+            find.byType(PlonkadonkApp),
+            matchesGoldenFile('out/samtaler_$label.png'),
+          );
+        }
       }, () => server);
       debugDefaultTargetPlatformOverride = null;
     }, skip: true);

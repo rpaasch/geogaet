@@ -662,4 +662,15 @@ const _en = <String, String>{
   '{n} med nye beskeder': '{n} with new messages',
   'Chat – 1 ny besked': 'Chat – 1 new message',
   'Chat – {n} nye beskeder': 'Chat – {n} new messages',
+  'Samtaler': 'Chats',
+  'Ny samtale': 'New chat',
+  'Skriv til': 'Write to',
+  'Ingen samtaler endnu': 'No chats yet',
+  'Skriv til en ven – samtalen følger med i jeres spil.':
+      'Write to a friend – the chat follows you into your games.',
+  'Ingen beskeder endnu': 'No messages yet',
+  'ny besked': 'new message',
+  'Du har ingen venner endnu. Spil med nogen, eller tilføj dem under Venner.':
+      'You have no friends yet. Play with someone, or add them under Friends.',
+  'Samtaler – {n} ulæste': 'Chats – {n} unread',
 };
