@@ -660,4 +660,6 @@ const _en = <String, String>{
   '{name} skriver …': '{name} is typing …',
   '{names} skriver …': '{names} are typing …',
   '{n} med nye beskeder': '{n} with new messages',
+  'Chat – 1 ny besked': 'Chat – 1 new message',
+  'Chat – {n} nye beskeder': 'Chat – {n} new messages',
 };

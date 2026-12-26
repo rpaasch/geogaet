@@ -103,45 +103,24 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Chat-kortet: seneste besked og knappen til chatten med vennerne.
-  List<Widget> _chat(TurnState s) {
-    if (s.chatWith == null || s.chatWith!.isEmpty) return const [];
-    final visible = s.chat.where((m) => !_blocked.contains(m.from)).toList();
+  /// Chatten med vennerne: et ikon øverst med et rødt tal for nye beskeder.
+  Widget? _chatButton(TurnState? s) {
+    if (s == null || s.chatWith == null || s.chatWith!.isEmpty) return null;
     final unread = ChatRead.unread(s.chat, _chatRead, _myUid, _blocked);
-    final last = visible.isEmpty ? null : visible.last;
-    return [
-      const SizedBox(height: 24),
-      Text(
-        tr('Chat'),
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: Kort.ink,
-        ),
+    return IconButton(
+      tooltip: unread == 0
+          ? tr('Chat')
+          : unread == 1
+          ? tr('Chat – 1 ny besked')
+          : tr('Chat – {n} nye beskeder', {'n': unread}),
+      onPressed: _openChat,
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        backgroundColor: Kort.pin,
+        label: Text('$unread'),
+        child: const Icon(Icons.chat_bubble_outline_rounded),
       ),
-      const SizedBox(height: 8),
-      if (last != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            '${last.from == _myUid ? tr('Dig') : last.name}: ${last.image != null ? tr('📷 Billede') : last.text}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 16, color: Kort.inkSoft),
-          ),
-        ),
-      OutlinedButton.icon(
-        onPressed: _openChat,
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
-        label: Text(
-          unread == 0
-              ? tr('Åbn chatten')
-              : unread == 1
-              ? tr('1 ny besked')
-              : tr('{n} nye beskeder', {'n': unread}),
-        ),
-      ),
-    ];
+    );
   }
 
   bool _reacting = false;
@@ -439,6 +418,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(s?.regionName ?? tr('Spil med venner')),
         actions: [
+          ?_chatButton(s),
           if (s == null || s.finished || s.players.length < 2)
             IconButton(
               tooltip: s != null && s.finished
@@ -505,7 +485,6 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
                               ..._standings(s),
                               if (s.players.length > 1 &&
                                   !s.waitingForPlayers) ...[
-                                ..._chat(s),
                                 ..._reactions(s),
                               ],
                               if (s.history.isNotEmpty) ...[
@@ -689,7 +668,6 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
-      ..._chat(s),
       if (s.history.isNotEmpty) ...[
         const SizedBox(height: 16),
         Theme(

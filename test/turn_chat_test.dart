@@ -129,13 +129,10 @@ void main() {
         MaterialApp(home: TurnScreen(ref: TurnRef('ABC123', '1', 'tok'))),
       );
       await wait();
-      await tester.scrollUntilVisible(
-        find.text('1 ny besked'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Maja: Hej skat!'), findsOneWidget);
-      await tester.tap(find.text('1 ny besked'));
+      // Chatten er et ikon øverst med et rødt tal – ikke et kort på siden.
+      expect(find.text('Åbn chatten'), findsNothing);
+      expect(find.byTooltip('Chat – 1 ny besked'), findsOneWidget);
+      await tester.tap(find.byTooltip('Chat – 1 ny besked'));
       await wait();
       expect(find.text('Hej skat!'), findsOneWidget);
 
