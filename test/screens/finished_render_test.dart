@@ -53,7 +53,13 @@ void main() {
   Mascot.clock = () => DateTime(2026, 6, 1);
   setUpAll(() async {
     final loader = FontLoader('Bricolage');
-    for (final w in ['400Regular', '500Medium', '600SemiBold', '700Bold', '800ExtraBold']) {
+    for (final w in [
+      '400Regular',
+      '500Medium',
+      '600SemiBold',
+      '700Bold',
+      '800ExtraBold',
+    ]) {
       loader.addFont(rootBundle.load('assets/fonts/BricolageGrotesque_$w.ttf'));
     }
     await loader.load();
@@ -76,8 +82,22 @@ void main() {
       'truth': {'lat': 55.6, 'lng': 12.0},
       'complete': true,
       'guesses': [
-        {'playerId': '1', 'name': 'Rasmus', 'lat': 55, 'lng': 12, 'km': 3.2, 'points': me},
-        {'playerId': '2', 'name': 'Maja', 'lat': 55, 'lng': 12, 'km': 9.1, 'points': maja},
+        {
+          'playerId': '1',
+          'name': 'Rasmus',
+          'lat': 55,
+          'lng': 12,
+          'km': 3.2,
+          'points': me,
+        },
+        {
+          'playerId': '2',
+          'name': 'Maja',
+          'lat': 55,
+          'lng': 12,
+          'km': 9.1,
+          'points': maja,
+        },
       ],
     };
     final view = {
@@ -92,13 +112,33 @@ void main() {
       'myTurn': false,
       'here': ['1'],
       'players': [
-        {'id': '1', 'name': 'Rasmus', 'uid': 'RASMUS1', 'total': 18240, 'done': true},
-        {'id': '2', 'name': 'Maja', 'uid': 'MAJA123', 'total': 15110, 'done': true},
+        {
+          'id': '1',
+          'name': 'Rasmus',
+          'uid': 'RASMUS1',
+          'total': 18240,
+          'done': true,
+        },
+        {
+          'id': '2',
+          'name': 'Maja',
+          'uid': 'MAJA123',
+          'total': 15110,
+          'done': true,
+        },
       ],
-      'history': [for (var i = 0; i < 5; i++) g(i, 3600 + i * 100, 3000 + i * 50)],
+      'history': [
+        for (var i = 0; i < 5; i++) g(i, 3600 + i * 100, 3000 + i * 50),
+      ],
       'reactions': [],
       'chat': [
-        {'id': 7, 'from': 'MAJA123', 'name': 'Maja', 'text': 'Revanche i aften? 😄', 'at': now},
+        {
+          'id': 7,
+          'from': 'MAJA123',
+          'name': 'Maja',
+          'text': 'Revanche i aften? 😄',
+          'at': now,
+        },
       ],
       'chatWith': ['MAJA123'],
     };
@@ -109,7 +149,12 @@ void main() {
             'id': 'RASMUS1',
             'name': 'Rasmus',
             'friends': [
-              {'id': 'MAJA123', 'name': 'Maja', 'stats': {}, 'h2h': {'w': 4, 'l': 2, 'd': 0}},
+              {
+                'id': 'MAJA123',
+                'name': 'Maja',
+                'stats': {},
+                'h2h': {'w': 4, 'l': 2, 'd': 0},
+              },
             ],
             'games': [],
           }),
@@ -129,7 +174,10 @@ void main() {
       for (var i = 0; i < 30; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/finished.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('out/finished.png'),
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     }, () => client);

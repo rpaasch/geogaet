@@ -138,6 +138,7 @@ void main() {
       expect(find.text('Hej skat!'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'Hej med dig');
+      await wait();
       await tester.tap(find.byTooltip('Send'));
       await wait();
       expect(sent, ['Hej med dig']);
