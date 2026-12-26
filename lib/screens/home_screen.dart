@@ -763,29 +763,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     credit: _Credit(onSecret: _surprise),
                     topRow: topRow,
                     hero: [
-                      const _Wordmark(fontSize: 104, mascot: 190),
-                      const SizedBox(height: 10),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          tr('Hvor i verden står du?'),
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 24,
-                            color: Kort.inkSoft,
-                            height: 1.3,
-                          ),
+                      const _Wordmark(fontSize: 92, mascot: 160),
+                      const SizedBox(height: 8),
+                      Text(
+                        tr('Hvor i verden står du?'),
+                        style: TextStyle(
+                          fontSize: 22,
+                          color: Kort.inkSoft,
+                          height: 1.3,
                         ),
                       ),
                     ],
+                    actions: [newGame, const SizedBox(height: 10), haveCode],
                     panel: [
-                      ...games(4),
-                      newGame,
-                      const SizedBox(height: 10),
-                      haveCode,
-                      if (board != null) ...[const SizedBox(height: 16), board],
-                      const SizedBox(height: 10),
+                      ...games(8),
+                      if (board != null) ...[const SizedBox(height: 8), board],
                     ],
                   );
                 }
@@ -878,119 +870,104 @@ class _Wordmark extends StatelessWidget {
   }
 }
 
-/// Opstillingen til brede skærme.
+/// Opstillingen til brede skærme (fx iPhone Duo udfoldet): Plonk og de to
+/// knapper til venstre, dine spil og scoretavlen til højre. Intet skaleres
+/// ned – er der meget, scroller højre side.
 class _WideHome extends StatelessWidget {
   const _WideHome({
     required this.topRow,
     required this.hero,
+    required this.actions,
     required this.panel,
     required this.credit,
   });
   final Widget credit;
   final Widget topRow;
   final List<Widget> hero;
+  final List<Widget> actions;
   final List<Widget> panel;
 
   @override
   Widget build(BuildContext context) {
     final pill = PillInset.of(context);
-    // Alt skal kunne ses uden at scrolle: bliver indholdet for højt (fx med
-    // stor skrift), skaleres det ned, så det passer.
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1240),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 12, 32, 8),
+          padding: const EdgeInsets.fromLTRB(32, 12, 0, 0),
           child: Column(
             children: [
-              topRow,
-              const SizedBox(height: 8),
+              Padding(padding: const EdgeInsets.only(right: 32), child: topRow),
+              const SizedBox(height: 4),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: pill),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 4,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: LayoutBuilder(
-                                builder: (context, c) => Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: SizedBox(
-                                      width: c.maxWidth - 32,
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: hero,
-                                      ),
-                                    ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Venstre: navnet og det, man oftest trykker på.
+                    SizedBox(
+                      width: 330,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: SizedBox(
+                                  width: 330,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: hero,
                                   ),
                                 ),
                               ),
                             ),
-                            credit,
-                          ],
-                        ),
+                          ),
+                          ...actions,
+                          const SizedBox(height: 18),
+                          Align(alignment: Alignment.centerLeft, child: credit),
+                          const SizedBox(height: 10),
+                        ],
                       ),
-                      Expanded(
-                        flex: 6,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: LayoutBuilder(
-                            builder: (context, c) => Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: SizedBox(
-                                  // Panelet tegnes mindst 560 bredt og skaleres
-                                  // ned som helhed, så tekster aldrig klippes.
-                                  width: math.max(c.maxWidth - 8, 560),
-                                  child: Container(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      24,
-                                      20,
-                                      24,
-                                      10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.72,
-                                      ),
-                                      borderRadius: BorderRadius.circular(26),
-                                      border: Border.all(
-                                        color: Kort.ink,
-                                        width: 2,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Kort.ink.withValues(
-                                            alpha: 0.10,
-                                          ),
-                                          offset: const Offset(6, 8),
-                                        ),
-                                      ],
+                    ),
+                    const SizedBox(width: 36),
+                    // Højre: spillene og scoretavlen i fuld størrelse.
+                    Expanded(
+                      child: Padding(
+                        // Ur-pillen: hverken spil eller "Mere" må gemme sig bag den.
+                        padding: EdgeInsets.only(right: pill),
+                        // Rullebjælken skal ikke også holde afstand til pillen.
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeRight: true,
+                          child: ScrollHint(
+                            builder: (sc) => ListView(
+                              controller: sc,
+                              padding: const EdgeInsets.fromLTRB(0, 12, 32, 32),
+                              children: [
+                                Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 620,
                                     ),
                                     child: Column(
-                                      mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: panel,
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],

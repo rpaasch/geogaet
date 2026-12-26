@@ -968,6 +968,51 @@ export default {
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
     }
+    // ---- billeder i chatten. Login og venner står i headers, så hemmeligheden
+    // ikke havner i adresser og logs.
+    const imgMatch = url.pathname.match(/^\/api\/chats\/image(?:\/([0-9a-f]{32}))?$/);
+    if (imgMatch && (request.method === "POST" || request.method === "GET")) {
+      const uid = String(request.headers.get("x-user-id") ?? "").toUpperCase();
+      if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt bruger." }, 400);
+      const me = await env.USER.get(env.USER.idFromName(uid)).chatIdentity(String(request.headers.get("x-user-secret") ?? ""));
+      if (!me) return json({ error: "Ukendt bruger." }, 400);
+      const others = [
+        ...new Set(
+          String(request.headers.get("x-with") ?? "")
+            .split(",")
+            .map((x) => x.trim().toUpperCase())
+            .filter((x) => /^[A-Z0-9]{7}$/.test(x) && x !== uid),
+        ),
+      ].slice(0, MAX_PLAYERS - 1);
+      if (others.length === 0) return json({ error: "Vælg en ven." }, 400);
+      if (!others.every((o) => me.friends.includes(o))) return json({ error: "Kun venner kan chatte." }, 400);
+      const members = [uid, ...others];
+      const stub = chatStub(env, members);
+      if (request.method === "GET") {
+        if (!imgMatch[1]) return json({ error: "Ikke fundet" }, 404);
+        const img = await stub.image(members, uid, imgMatch[1]);
+        if (!img) return json({ error: "Billedet findes ikke længere." }, 404);
+        return new Response(img.bytes, {
+          headers: { "content-type": img.type, "cache-control": "private, max-age=31536000, immutable" },
+        });
+      }
+      const len = Number(request.headers.get("content-length") ?? 0);
+      if (len > CHAT_IMAGE_MAX) return json({ error: "Billedet er for stort." }, 413);
+      const bytes = await request.arrayBuffer();
+      const game = String(request.headers.get("x-game") ?? "").toUpperCase();
+      return json(
+        await stub.postImage(
+          members,
+          uid,
+          me.name,
+          bytes,
+          Number(request.headers.get("x-w")),
+          Number(request.headers.get("x-h")),
+          /^[A-Z0-9]{6}$/.test(game) ? game : undefined,
+        ),
+      );
+    }
+
     // ---- chat mellem venner (lever videre fra spil til spil)
     const chatMatch = url.pathname.match(/^\/api\/chats(\/send|\/report)?$/);
     if (chatMatch && request.method === "POST") {
@@ -1102,6 +1147,25 @@ export default {
       return json({ error: "Ikke fundet" }, 404);
     }
 
+    // Chatten live: ?u=<egen vennekode>&with=<venner>. Hemmeligheden kommer i
+    // forbindelsens første besked, ikke i adressen.
+    if (url.pathname === "/ws/chat") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+      const uid = String(url.searchParams.get("u") ?? "").toUpperCase();
+      const others = [
+        ...new Set(
+          String(url.searchParams.get("with") ?? "")
+            .split(",")
+            .map((x) => x.trim().toUpperCase())
+            .filter((x) => /^[A-Z0-9]{7}$/.test(x) && x !== uid),
+        ),
+      ].slice(0, MAX_PLAYERS - 1);
+      if (!/^[A-Z0-9]{7}$/.test(uid) || others.length === 0) return json({ error: "Ukendt bruger." }, 400);
+      const members = [uid, ...others];
+      const fwd = new URL(request.url);
+      fwd.search = `?u=${uid}&m=${chatKey(members)}`;
+      return chatStub(env, members).fetch(new Request(fwd, request));
+    }
     const turnWs = url.pathname.match(/^\/ws\/turn\/([A-Za-z0-9]{6})$/);
     if (turnWs) {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
@@ -2662,6 +2726,30 @@ interface FriendChatMessage {
   name: string;
   text: string;
   at: number;
+  /// Et billede (gemt for sig selv under "img:<id>").
+  image?: { id: string; w: number; h: number };
+}
+
+/// Billeder i chatten: højst så store (efter appen har gjort dem mindre).
+const CHAT_IMAGE_MAX = 1_500_000;
+
+/// Er det en JPEG, PNG, HEIC eller WebP? Kun billeder må gemmes.
+function imageType(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  const tag = String.fromCharCode(...b.slice(4, 12));
+  if (tag.startsWith("ftyphei") || tag.startsWith("ftypmif") || tag.startsWith("ftyphe")) return "image/heic";
+  if (String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+interface ChatSocket {
+  uid: string;
+  members: string[];
+  ok: boolean;
+  name?: string;
+  /// Dem, denne bruger har blokeret: deres "skriver …" vises ikke.
+  blocked?: string[];
 }
 
 interface FriendChatData {
@@ -2690,6 +2778,106 @@ export class Chat extends DurableObject<Env> {
 
   private async save() {
     await this.ctx.storage.put("chat", this.data!);
+  }
+
+  // ---- live-forbindelse: nye beskeder og "skriver …" med det samme.
+  // Forbindelsen er først med, når den har sagt "hello" med sin hemmelighed –
+  // så hemmeligheden ikke står i adressen.
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+    const url = new URL(request.url);
+    const uid = String(url.searchParams.get("u") ?? "").toUpperCase();
+    const members = String(url.searchParams.get("m") ?? "").split("-").filter((x) => /^[A-Z0-9]{7}$/.test(x));
+    if (!/^[A-Z0-9]{7}$/.test(uid) || !members.includes(uid)) return new Response("Ukendt bruger", { status: 400 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ uid, members, ok: false } satisfies ChatSocket);
+    // Siger den ikke hello inden længe, lukkes den.
+    await this.ctx.storage.setAlarm(Date.now() + 15_000);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (raw === "ping") {
+      ws.send('{"type":"pong"}');
+      return;
+    }
+    let msg: { type?: string; secret?: string };
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : "");
+    } catch {
+      return;
+    }
+    const a = ws.deserializeAttachment() as ChatSocket | null;
+    if (!a) return;
+    if (msg.type === "hello" && !a.ok) {
+      const me = await this.env.USER.get(this.env.USER.idFromName(a.uid)).chatIdentity(String(msg.secret ?? ""));
+      const others = a.members.filter((m) => m !== a.uid);
+      if (!me || others.length === 0 || !others.every((o) => me.friends.includes(o))) {
+        ws.close(1008, "ukendt");
+        return;
+      }
+      let blocked: string[] = [];
+      try {
+        blocked = await this.env.USER.get(this.env.USER.idFromName(a.uid)).blockedList();
+      } catch {}
+      ws.serializeAttachment({ ...a, ok: true, name: me.name, blocked } satisfies ChatSocket);
+      // Er man i chatten, er man også på – ingen notifikation om det, man ser.
+      const d = await this.load(a.members);
+      if (d.pushed.includes(a.uid)) {
+        d.pushed = d.pushed.filter((u) => u !== a.uid);
+        await this.save();
+      }
+      ws.send(JSON.stringify({ type: "ready" }));
+      return;
+    }
+    if (!a.ok) return;
+    if (msg.type === "typing" || msg.type === "stopped") {
+      this.broadcast({ type: msg.type, from: a.uid, name: a.name ?? "" }, a.uid);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket) {
+    const a = ws.deserializeAttachment() as ChatSocket | null;
+    if (a?.ok) this.broadcast({ type: "stopped", from: a.uid, name: a.name ?? "" }, a.uid);
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm() {
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as ChatSocket | null;
+      if (!a?.ok) {
+        try {
+          ws.close(1008, "for langsom");
+        } catch {}
+      }
+    }
+  }
+
+  /// Dem, der har chatten åben lige nu.
+  private online(): Set<string> {
+    const set = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as ChatSocket | null;
+      if (a?.ok && ws.readyState === WebSocket.OPEN) set.add(a.uid);
+    }
+    return set;
+  }
+
+  private broadcast(msg: Record<string, unknown>, except?: string) {
+    const text = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as ChatSocket | null;
+      if (!a?.ok || a.uid === except) continue;
+      if (msg.type !== "message" && a.blocked?.includes(String(msg.from))) continue;
+      try {
+        ws.send(text);
+      } catch {}
+    }
   }
 
   /// Beskederne, som [viewer] ser dem (minus dem fra blokerede). Nulstiller notifikationen.
@@ -2725,18 +2913,83 @@ export class Chat extends DurableObject<Env> {
     if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
     const t = cleanChat(text);
     if (!t) return { error: "Skriv en besked." } as const;
+    const wait = this.tooFast(d, from);
+    if (wait) return { error: wait } as const;
+    await this.add(d, from, name, t, undefined, game);
+    return { ok: true } as const;
+  }
+
+  /// Et billede fra [from]. Højst 20 billeder pr. 10 minutter.
+  async postImage(
+    members: string[],
+    from: string,
+    name: string,
+    bytes: ArrayBuffer,
+    w: number,
+    h: number,
+    game?: string,
+  ) {
+    const d = await this.load(members);
+    if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
+    const b = new Uint8Array(bytes);
+    if (b.length === 0 || b.length > CHAT_IMAGE_MAX) return { error: "Billedet er for stort." } as const;
+    if (!imageType(b)) return { error: "Det er ikke et billede." } as const;
+    const wait = this.tooFast(d, from);
+    if (wait) return { error: wait } as const;
+    const now = Date.now();
+    if (d.messages.filter((m) => m.from === from && m.image && now - m.at < 600_000).length >= 20) {
+      return { error: "Du har sendt mange billeder. Vent lidt." } as const;
+    }
+    const id = newToken();
+    await this.ctx.storage.put(`img:${id}`, bytes);
+    const size = (v: number) => (Number.isFinite(v) && v > 0 && v < 20000 ? Math.round(v) : 0);
+    await this.add(d, from, name, "", { id, w: size(w), h: size(h) }, game);
+    return { ok: true } as const;
+  }
+
+  /// Billedet [id], hvis [viewer] er med i chatten.
+  async image(members: string[], viewer: string, id: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+    const d = await this.load(members);
+    if (!d.members.includes(viewer) || !/^[0-9a-f]{32}$/.test(id)) return null;
+    const bytes = await this.ctx.storage.get<ArrayBuffer>(`img:${id}`);
+    if (!bytes) return null;
+    return { bytes, type: imageType(new Uint8Array(bytes)) ?? "application/octet-stream" };
+  }
+
+  private tooFast(d: FriendChatData, from: string): string | null {
     const now = Date.now();
     const mine = d.messages.filter((m) => m.from === from);
-    if (mine.length && now - mine[mine.length - 1].at < 1000) return { error: "Vent et øjeblik." } as const;
-    if (mine.filter((m) => now - m.at < 600_000).length >= 30) {
-      return { error: "Du har skrevet mange beskeder. Vent lidt." } as const;
-    }
-    d.messages.push({ id: (d.messages[d.messages.length - 1]?.id ?? 0) + 1, from, name, text: t, at: now });
+    if (mine.length && now - mine[mine.length - 1].at < 1000) return "Vent et øjeblik.";
+    if (mine.filter((m) => now - m.at < 600_000).length >= 30) return "Du har skrevet mange beskeder. Vent lidt.";
+    return null;
+  }
+
+  private async add(
+    d: FriendChatData,
+    from: string,
+    name: string,
+    text: string,
+    image: FriendChatMessage["image"],
+    game?: string,
+  ) {
+    const now = Date.now();
+    d.messages.push({
+      id: (d.messages[d.messages.length - 1]?.id ?? 0) + 1,
+      from,
+      name,
+      text,
+      at: now,
+      ...(image ? { image } : {}),
+    });
+    // De ældste beskeder ryger – og deres billeder med.
+    const dropped = d.messages.slice(0, Math.max(0, d.messages.length - 200));
     d.messages = d.messages.slice(-200);
+    for (const m of dropped) if (m.image) await this.ctx.storage.delete(`img:${m.image.id}`);
     // Én notifikation, indtil modtageren har læst – ikke én pr. besked.
     const targets: string[] = [];
+    const online = this.online();
     for (const uid of d.members) {
-      if (uid === from || d.pushed.includes(uid)) continue;
+      if (uid === from || d.pushed.includes(uid) || online.has(uid)) continue;
       try {
         if ((await this.env.USER.get(this.env.USER.idFromName(uid)).blockedList()).includes(from)) continue;
       } catch {}
@@ -2744,19 +2997,20 @@ export class Chat extends DurableObject<Env> {
     }
     d.pushed = [...d.pushed, ...targets];
     await this.save();
-    const short = t.length > 100 ? t.slice(0, 99) + "…" : t;
+    // De åbne chatter henter den nye besked med det samme.
+    this.broadcast({ type: "message", from });
+    const short = image ? "📷 Billede" : text.length > 100 ? text.slice(0, 99) + "…" : text;
     const key = chatKey(d.members);
     for (const uid of targets) {
       this.ctx.waitUntil(
         sendPush(
           this.env,
           uid,
-          { da: { title: name, body: short }, en: { title: name, body: short } },
+          { da: { title: name, body: short }, en: { title: name, body: image ? "📷 Photo" : short } },
           { type: "chat", chat: key, name, ...(game ? { code: game } : {}) },
         ),
       );
     }
-    return { ok: true } as const;
   }
 
   /// Anmeld en besked: den sendes til Plonkadonks e-mail.
@@ -2777,9 +3031,13 @@ export class Chat extends DurableObject<Env> {
       `Anmeldt af: ${viewerName} (profil ${viewer})`,
       `Tidspunkt: ${new Date(msg.at).toISOString()}`,
       ``,
-      `Besked:`,
+      msg.image ? `Billede: vedhæftet` : `Besked:`,
       msg.text,
     ];
+    const img = msg.image ? await this.ctx.storage.get<ArrayBuffer>(`img:${msg.image.id}`) : undefined;
+    const attachments = img
+      ? [{ filename: "billede.jpg", content: img, type: imageType(new Uint8Array(img)) ?? "image/jpeg", disposition: "attachment" as const }]
+      : undefined;
     if (!this.env.REPORT_TO) {
       console.log(JSON.stringify({ fejl: "anmeldelse", kode: "REPORT_TO mangler" }));
       return { ok: true } as const;
@@ -2790,6 +3048,7 @@ export class Chat extends DurableObject<Env> {
         from: MAIL_FROM,
         subject: `Plonkadonk: anmeldt besked fra ${msg.name}`,
         text: lines.join("\n"),
+        ...(attachments ? { attachments } : {}),
         html: `<pre style="font-family:inherit;white-space:pre-wrap">${lines.join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`,
       });
     } catch (e) {

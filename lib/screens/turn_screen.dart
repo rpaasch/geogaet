@@ -93,7 +93,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       SnackBar(
         duration: const Duration(seconds: 4),
         content: Text(
-          '${m.name}: ${m.text}',
+          '${m.name}: ${m.image != null ? tr('📷 Billede') : m.text}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 17),
@@ -124,7 +124,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            '${last.from == _myUid ? tr('Dig') : last.name}: ${last.text}',
+            '${last.from == _myUid ? tr('Dig') : last.name}: ${last.image != null ? tr('📷 Billede') : last.text}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 16, color: Kort.inkSoft),

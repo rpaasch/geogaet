@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/chat_live.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/mascot.dart';
 import 'package:geogaet/screens/chat_screen.dart';
@@ -17,6 +18,37 @@ import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stream_channel/stream_channel.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+class _Channel extends StreamChannelMixin<dynamic> implements WebSocketChannel {
+  final incoming = StreamController<dynamic>();
+  @override
+  Stream<dynamic> get stream => incoming.stream;
+  @override
+  WebSocketSink get sink => _Sink();
+  @override
+  Future<void> get ready => Future.value();
+  @override
+  String? get protocol => null;
+  @override
+  int? get closeCode => null;
+  @override
+  String? get closeReason => null;
+}
+
+class _Sink implements WebSocketSink {
+  @override
+  void add(dynamic data) {}
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+  @override
+  Future<void> addStream(Stream<dynamic> stream) async {}
+  @override
+  Future<void> close([int? closeCode, String? closeReason]) async {}
+  @override
+  Future<void> get done => Future.value();
+}
 
 /// Chatten i telefon- og Duo-størrelse. Kør:
 /// flutter test test/screens/chat_render_test.dart --update-goldens --run-skipped
@@ -108,6 +140,8 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(tester.view.reset);
       final photo = File('test/screens/fixtures_chat.jpg').readAsBytesSync();
+      final live = _Channel();
+      ChatLive.connect = (_) => live;
       pickChatImage = (_) async =>
           XFile.fromData(photo, mimeType: 'image/jpeg');
       final hang = Completer<http.Response>();
@@ -129,6 +163,8 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
+        live.incoming.add('{"type":"ready"}');
+        live.incoming.add('{"type":"typing","from":"MAJA123","name":"Maja"}');
         await tester.tap(find.byTooltip('Vælg et billede'));
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 300)),
@@ -147,6 +183,7 @@ void main() {
         hang.complete(http.Response('{"ok":true}', 200));
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 61));
+        unawaited(live.incoming.close());
       }, () => client);
       debugDefaultTargetPlatformOverride = null;
     }, skip: true);

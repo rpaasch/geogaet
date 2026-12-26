@@ -8,12 +8,22 @@ import 'l10n.dart';
 
 /// En besked i chatten mellem venner. [from] er afsenderens vennekode.
 class ChatMessage {
-  const ChatMessage(this.id, this.from, this.name, this.text, this.at);
+  const ChatMessage(
+    this.id,
+    this.from,
+    this.name,
+    this.text,
+    this.at, {
+    this.image,
+  });
   final int id;
   final String from;
   final String name;
   final String text;
   final DateTime at;
+
+  /// Et billede i beskeden (ellers null).
+  final ChatImage? image;
 
   static ChatMessage? fromJson(Map<String, dynamic> j) {
     final id = j['id'], from = j['from'], text = j['text'];
@@ -24,6 +34,7 @@ class ChatMessage {
       (j['name'] as String?) ?? '',
       text,
       DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
+      image: ChatImage.fromJson(j['image']),
     );
   }
 
@@ -32,6 +43,27 @@ class ChatMessage {
       .map(ChatMessage.fromJson)
       .whereType<ChatMessage>()
       .toList();
+}
+
+/// Et billede i chatten: id'et på serveren og målene (0, hvis ukendt).
+class ChatImage {
+  const ChatImage(this.id, this.width, this.height);
+  final String id;
+  final int width;
+  final int height;
+
+  /// Bredde/højde, så pladsen kan holdes, mens billedet hentes.
+  double get aspect =>
+      width > 0 && height > 0 ? (width / height).clamp(0.4, 2.5) : 4 / 3;
+
+  static ChatImage? fromJson(Object? j) {
+    if (j is! Map || j['id'] is! String) return null;
+    return ChatImage(
+      j['id'] as String,
+      (j['w'] as num?)?.toInt() ?? 0,
+      (j['h'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 /// Nøglen til en chat: gruppens vennekoder, sorteret. Samme venner = samme
@@ -92,6 +124,53 @@ class ChatApi {
 
   static Future<void> send(List<String> withUids, String text) =>
       _post('/api/chats/send', withUids, {'text': text});
+
+  /// Login til billederne: står i headers, ikke i adressen.
+  static Future<Map<String, String>> imageHeaders(List<String> withUids) async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'x-user-id': prefs.getString('user_id') ?? '',
+      'x-user-secret': prefs.getString('user_secret') ?? '',
+      'x-with': withUids.join(','),
+    };
+  }
+
+  static String imageUrl(String id) =>
+      '${Config.serverUrl}/api/chats/image/$id';
+
+  /// Send et billede (JPEG/PNG/HEIC) med målene [width]×[height].
+  static Future<void> sendImage(
+    List<String> withUids,
+    List<int> bytes, {
+    required int width,
+    required int height,
+    String? game,
+  }) async {
+    final headers = await imageHeaders(withUids);
+    if (headers['x-user-id']!.isEmpty) {
+      throw ChatException(tr('Chatten kræver en profil.'));
+    }
+    final r = await http
+        .post(
+          _u('/api/chats/image'),
+          headers: {
+            ...headers,
+            'content-type': 'image/jpeg',
+            'x-w': '$width',
+            'x-h': '$height',
+            'x-game': ?game,
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 60));
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw ChatException(tr('Serveren svarede ikke ordentligt. Prøv igen.'));
+    }
+    if (j['error'] != null) throw ChatException(tr(j['error'] as String));
+  }
 
   static Future<void> report(List<String> withUids, int id) =>
       _post('/api/chats/report', withUids, {'id': id});

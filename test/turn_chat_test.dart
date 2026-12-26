@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geogaet/chat_live.dart';
 import 'package:geogaet/friends.dart';
 import 'package:geogaet/l10n.dart';
 import 'package:geogaet/screens/game_screen.dart';
@@ -81,6 +82,7 @@ void main() {
       'user_secret': '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
     });
     TurnLive.connect = (_) => _Channel();
+    ChatLive.connect = (_) => _Channel();
     var chat = <Map<String, dynamic>>[
       {
         'id': 1,
@@ -180,6 +182,7 @@ void main() {
       'name': 'Rasmus',
     });
     TurnLive.connect = (_) => _Channel();
+    ChatLive.connect = (_) => _Channel();
     final rematch = <Map<String, dynamic>>[];
     final client = MockClient((req) async {
       if (req.url.path.endsWith('/rematch')) {
