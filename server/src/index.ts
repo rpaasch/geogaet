@@ -632,11 +632,14 @@ async function fcmAccess(env: Env): Promise<{ token: string; project: string } |
 }
 
 /// Sender en notifikation til alle en brugers telefoner. Fejler stille.
-async function sendPush(env: Env, uid: string, text: PushText, data: Record<string, string>) {
+/// [badge]: det, der venter på modtageren ("game:KODE" eller "chat:NØGLE").
+/// Det tælles med i det røde tal på app-ikonet.
+async function sendPush(env: Env, uid: string, text: PushText, data: Record<string, string>, badge?: string) {
   try {
+    const user = env.USER.get(env.USER.idFromName(uid));
+    const count = badge ? await user.attend(badge, true) : undefined;
     const auth = await fcmAccess(env);
     if (!auth) return;
-    const user = env.USER.get(env.USER.idFromName(uid));
     const tokens = await user.pushTokens();
     for (const t of tokens) {
       const txt = t.lang === "en" ? text.en : text.da;
@@ -648,8 +651,23 @@ async function sendPush(env: Env, uid: string, text: PushText, data: Record<stri
             token: t.token,
             notification: txt,
             data,
-            android: { priority: "high", notification: { sound: "default", tag: data.code ?? "plonkadonk" } },
-            apns: { payload: { aps: { sound: "default", "thread-id": data.code ?? "plonkadonk" } } },
+            android: {
+              priority: "high",
+              notification: {
+                sound: "default",
+                tag: data.code ?? "plonkadonk",
+                ...(count !== undefined ? { notification_count: count } : {}),
+              },
+            },
+            apns: {
+              payload: {
+                aps: {
+                  sound: "default",
+                  "thread-id": data.code ?? "plonkadonk",
+                  ...(count !== undefined ? { badge: count } : {}),
+                },
+              },
+            },
           },
         }),
       });
@@ -771,6 +789,7 @@ async function createTurn(
                 en: { title: `${who} wants to play with you`, body: `A new Plonkadonk game is waiting. Play now or whenever suits you.` },
               },
           { code, type: "invite" },
+          `game:${code}`,
         ),
       );
     }
@@ -1899,7 +1918,9 @@ export class Turn extends DurableObject<Env> {
       g.pushed = [...pushed, ...targets.map((p) => p.id)];
       this.ctx.waitUntil(this.ctx.storage.put("game", g));
     }
-    for (const p of targets) this.ctx.waitUntil(sendPush(this.env, p.uid!, text, { code: g.code, type }));
+    // "Din tur" tæller med i det røde tal på app-ikonet, til man har gættet.
+    const badge = type === "turn" ? `game:${g.code}` : undefined;
+    for (const p of targets) this.ctx.waitUntil(sendPush(this.env, p.uid!, text, { code: g.code, type }, badge));
   }
 
   /// Efter et gæt: er spillet slut, får alle resultatet; ellers får de, der nu
@@ -2012,6 +2033,7 @@ export class Turn extends DurableObject<Env> {
       return { deleted: true, uids: me.uid ? [me.uid] : [] };
     }
     me.left = true;
+    if (me.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(me.uid)).attend(`game:${g.code}`, false));
     await this.recordIfDone(g);
     await this.save();
     return { deleted: false, uids: me.uid ? [me.uid] : [] };
@@ -2192,7 +2214,12 @@ export class Turn extends DurableObject<Env> {
     await this.recordIfDone(g);
     await this.save();
     this.pushAfterGuess(g, me);
-    if (me.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(me.uid)).touchPlayed());
+    if (me.uid) {
+      const u = this.env.USER.get(this.env.USER.idFromName(me.uid));
+      this.ctx.waitUntil(u.touchPlayed());
+      // Man har spillet sin tur: den røde markering forsvinder.
+      this.ctx.waitUntil(u.attend(`game:${g.code}`, false));
+    }
     return this.view(token);
   }
 
@@ -2296,6 +2323,10 @@ export class Turn extends DurableObject<Env> {
   private async recordIfDone(g: TurnGame) {
     if (g.recorded || this.current(g) < g.locations.length) return;
     g.recorded = true;
+    // Spillet er slut: ingen venter længere på nogen.
+    for (const p of g.players) {
+      if (p.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(p.uid)).attend(`game:${g.code}`, false));
+    }
     try {
       await recordResults(
         this.env,
@@ -2334,6 +2365,8 @@ interface UserData {
   push?: PushToken[];
   /// Profiler, hvis chatbeskeder man ikke vil se (højst 200).
   blocked?: string[];
+  /// Det, der venter: "game:KODE" (din tur) og "chat:NØGLE" (ulæst), med tidspunkt.
+  attention?: Record<string, number>;
 }
 
 interface Stats {
@@ -2398,6 +2431,22 @@ export class User extends DurableObject<Env> {
     d.blocked = block ? [...list, uid].slice(-200) : list;
     await this.save();
     return { ok: true, blocked: d.blocked };
+  }
+
+  /// Sæt eller fjern noget, der venter på brugeren. Svarer med, hvor mange
+  /// ting der venter (det røde tal på app-ikonet). Gamle ting (over 7 dage)
+  /// glemmes, så tallet ikke hænger fast på slettede spil.
+  async attend(key: string, on: boolean): Promise<number> {
+    const d = await this.load();
+    if (!d) return 0;
+    const a = (d.attention ??= {});
+    const before = JSON.stringify(a);
+    const now = Date.now();
+    for (const [k, at] of Object.entries(a)) if (now - at > TURN_TTL_MS) delete a[k];
+    if (on) a[key] = now;
+    else delete a[key];
+    if (JSON.stringify(a) !== before) await this.save();
+    return Object.keys(a).length;
   }
 
   async blockedList(): Promise<string[]> {
@@ -2501,6 +2550,8 @@ export class User extends DurableObject<Env> {
       games: d.games,
       stats: d.stats ?? { games: 0, wins: 0, points: 0 },
       email: d.email ?? null,
+      /// Hvor mange ting der venter (tallet på app-ikonet).
+      badge: Object.keys(d.attention ?? {}).length,
       // Dem, man har blokeret i chatten – med navn, så de kan vises på listen.
       blocked: await Promise.all(
         (d.blocked ?? []).map(async (id) => ({
@@ -2825,6 +2876,7 @@ export class Chat extends DurableObject<Env> {
       ws.serializeAttachment({ ...a, ok: true, name: me.name, blocked } satisfies ChatSocket);
       // Er man i chatten, er man også på – ingen notifikation om det, man ser.
       const d = await this.load(a.members);
+      this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(a.uid)).attend(`chat:${chatKey(d.members)}`, false));
       if (d.pushed.includes(a.uid)) {
         d.pushed = d.pushed.filter((u) => u !== a.uid);
         await this.save();
@@ -2884,6 +2936,7 @@ export class Chat extends DurableObject<Env> {
   async read(members: string[], viewer: string) {
     const d = await this.load(members);
     if (!d.members.includes(viewer)) return { error: "Du er ikke med i denne chat." } as const;
+    this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(viewer)).attend(`chat:${chatKey(d.members)}`, false));
     if (d.pushed.includes(viewer)) {
       d.pushed = d.pushed.filter((u) => u !== viewer);
       await this.save();
@@ -3008,6 +3061,7 @@ export class Chat extends DurableObject<Env> {
           uid,
           { da: { title: name, body: short }, en: { title: name, body: image ? "📷 Photo" : short } },
           { type: "chat", chat: key, name, ...(game ? { code: game } : {}) },
+          `chat:${key}`,
         ),
       );
     }

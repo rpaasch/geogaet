@@ -31,6 +31,10 @@ class Push {
 
   /// Spilkoder fra notifikationer, man har trykket på.
   static final _opened = StreamController<String>.broadcast();
+  static final _received = StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Notifikationer, der kommer, mens appen er åben.
+  static Stream<Map<String, dynamic>> get received => _received.stream;
   static Stream<String> get opened => _opened.stream;
 
   /// Koden fra den notifikation, der åbnede appen (hentes én gang).
@@ -88,6 +92,8 @@ class Push {
       _ready = true;
       final m = FirebaseMessaging.instance;
       _initialCode = target((await m.getInitialMessage())?.data);
+      // Kommer der noget, mens appen er åben, opdateres de røde markeringer.
+      FirebaseMessaging.onMessage.listen((msg) => _received.add(msg.data));
       FirebaseMessaging.onMessageOpenedApp.listen((msg) {
         final t = target(msg.data);
         if (t != null) _opened.add(t);

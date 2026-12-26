@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../areas.dart';
 import '../auth.dart';
+import '../badges.dart';
 import '../chat.dart';
 import '../config.dart';
 import '../game_client.dart';
@@ -58,11 +59,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Profilen med venner og scoretavle (når man har en).
   Profile? _profile;
+
+  /// Det, der venter: din tur og ulæste beskeder (de røde markeringer).
+  Attention _attention = const Attention();
   StreamSubscription<Uri>? _links;
 
   /// En nyere version, der kan hentes (vises som en lille linje).
   UpdateInfo? _update;
   StreamSubscription<String>? _pushTaps;
+  StreamSubscription<Map<String, dynamic>>? _pushes;
 
   /// Åbn spillet med [code] (fra en notifikation). Står det ikke på listen
   /// endnu (en ny invitation), hentes listen først.
@@ -115,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _checkUpdate();
     _pushTaps = Push.opened.listen(_openCode);
+    _pushes = Push.received.listen((_) => _loadTurns());
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
       // Login-linket fra mailen.
@@ -164,6 +170,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _links?.cancel();
     _pushTaps?.cancel();
+    _pushes?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -249,6 +256,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// Vennelisten – en genvej til spil med venner.
+  /// Venner-ikonet med et rødt tal, når der er ulæste beskeder.
+  Widget _friendsIcon() {
+    final n = _attention.unreadFriends.length;
+    return Semantics(
+      label: n == 0 ? null : tr('{n} med nye beskeder', {'n': n}),
+      child: Badge(
+        isLabelVisible: n > 0,
+        backgroundColor: Kort.pin,
+        label: Text('$n'),
+        child: const Icon(Icons.people_alt_rounded),
+      ),
+    );
+  }
+
   Future<void> _openFriends() async {
     if (!await _ensureName() || !mounted) return;
     final action = await Navigator.of(context).push<FriendsAction>(
@@ -345,6 +366,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     list.sort((a, b) => rank(a).compareTo(rank(b)));
     if (mounted) setState(() => _turns = list);
+    await _refreshAttention();
+  }
+
+  /// Røde markeringer og tallet på app-ikonet.
+  Future<void> _refreshAttention() async {
+    final a = await Attention.of(_turns, _profile);
+    if (!mounted) return;
+    setState(() => _attention = a);
+    Attention.showOnIcon(a.count);
   }
 
   Future<void> _openTurn(TurnRef ref, {bool share = false}) async {
@@ -608,7 +638,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _Heading(tr('Dine spil')),
           const SizedBox(height: 10),
           for (final (ref, st) in _turns.take(shown))
-            _TurnTile(code: ref.code, state: st, onTap: () => _openTurn(ref)),
+            _TurnTile(
+              code: ref.code,
+              state: st,
+              unread: _attention.unreadByGame[ref.code] ?? 0,
+              onTap: () => _openTurn(ref),
+            ),
           if (_turns.length > shown)
             Align(
               alignment: Alignment.centerLeft,
@@ -675,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       const SizedBox(width: 8),
                       TextButton.icon(
                         onPressed: _openFriends,
-                        icon: const Icon(Icons.people_alt_rounded),
+                        icon: _friendsIcon(),
                         label: Text(tr('Venner')),
                         style: TextButton.styleFrom(
                           minimumSize: const Size(0, 44),
@@ -726,7 +761,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   alignment: Alignment.centerRight,
                                   child: TextButton.icon(
                                     onPressed: _openFriends,
-                                    icon: const Icon(Icons.people_alt_rounded),
+                                    icon: _friendsIcon(),
                                     label: Text(tr('Venner')),
                                     style: TextButton.styleFrom(
                                       minimumSize: const Size(0, 44),
@@ -1416,10 +1451,14 @@ class _TurnTile extends StatelessWidget {
     required this.code,
     required this.state,
     required this.onTap,
+    this.unread = 0,
   });
   final String code;
   final TurnState? state;
   final VoidCallback onTap;
+
+  /// Ulæste beskeder i chatten med vennerne i spillet.
+  final int unread;
 
   @override
   Widget build(BuildContext context) {
@@ -1443,12 +1482,32 @@ class _TurnTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                Icon(
-                  mine
-                      ? Icons.play_circle_fill_rounded
-                      : Icons.hourglass_top_rounded,
-                  color: mine ? Kort.pin : Kort.inkSoft,
-                  size: 30,
+                // Din tur: en rød prik med lys kant på ikonet, som på app-ikonet.
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      mine
+                          ? Icons.play_circle_fill_rounded
+                          : Icons.hourglass_top_rounded,
+                      color: mine ? Kort.pin : Kort.inkSoft,
+                      size: 30,
+                    ),
+                    if (mine)
+                      Positioned(
+                        right: -4,
+                        top: -4,
+                        child: Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: Kort.pin,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Kort.paper, width: 2.5),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1494,6 +1553,43 @@ class _TurnTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (unread > 0)
+                  Semantics(
+                    label: unread == 1
+                        ? tr('1 ny besked')
+                        : tr('{n} nye beskeder', {'n': unread}),
+                    excludeSemantics: true,
+                    child: Container(
+                      margin: const EdgeInsets.only(left: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Kort.pin,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.chat_bubble_rounded,
+                            color: Colors.white,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$unread',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 Icon(
                   Icons.chevron_right,
                   color: mine ? Kort.paper : Kort.inkSoft,

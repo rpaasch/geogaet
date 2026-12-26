@@ -69,7 +69,24 @@ void main() {
       ],
       'history': [],
       'reactions': [],
-      'chat': [],
+      'chat': code == 'BBB222'
+          ? [
+              {
+                'id': 3,
+                'from': 'a',
+                'name': 'Line',
+                'text': 'Din tur!',
+                'at': 0,
+              },
+              {
+                'id': 4,
+                'from': 'a',
+                'name': 'Line',
+                'text': 'Kom nu 😄',
+                'at': 0,
+              },
+            ]
+          : [],
       'chatWith': ['a'],
     };
   }
@@ -96,6 +113,7 @@ void main() {
             'name': 'Maja',
             'stats': {'games': 6, 'wins': 2, 'points': 70250, 'rounds': 30},
             'h2h': {'w': 2, 'l': 1, 'd': 1},
+            'chat': {'id': 5, 'from': 'b', 'at': 0},
           },
           {
             'id': 'c',

@@ -659,4 +659,5 @@ const _en = <String, String>{
   'skriver …': 'typing …',
   '{name} skriver …': '{name} is typing …',
   '{names} skriver …': '{names} are typing …',
+  '{n} med nye beskeder': '{n} with new messages',
 };
