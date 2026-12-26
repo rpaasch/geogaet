@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Kameraet bruges kun til at scanne QR-koden, når du flytter din profil fra en anden telefon.</string>
+	<string>Kameraet bruges til at tage billeder, du sender i chatten med dine venner, og til at scanne QR-koden, når du flytter din profil fra en anden telefon.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Plonkadonk bruger dine fotos, når du vælger et billede at sende i chatten med dine venner.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
