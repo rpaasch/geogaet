@@ -654,12 +654,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _Heading(tr('Dine spil')),
           const SizedBox(height: 10),
           for (final (ref, st) in _turns.take(shown))
-            _TurnTile(
-              code: ref.code,
-              state: st,
-              unread: _attention.unreadByGame[ref.code] ?? 0,
-              onTap: () => _openTurn(ref),
-            ),
+            _TurnTile(code: ref.code, state: st, onTap: () => _openTurn(ref)),
           if (_turns.length > shown)
             Align(
               alignment: Alignment.centerLeft,
@@ -1184,6 +1179,9 @@ class _NameChip extends StatelessWidget {
                 child: Text(
                   empty
                       ? tr('Skriv dit navn')
+                      // På en smal skærm er der kun plads til navnet.
+                      : MediaQuery.sizeOf(context).width < 500
+                      ? name
                       : tr('Hej, {name}', {'name': name}),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1478,14 +1476,10 @@ class _TurnTile extends StatelessWidget {
     required this.code,
     required this.state,
     required this.onTap,
-    this.unread = 0,
   });
   final String code;
   final TurnState? state;
   final VoidCallback onTap;
-
-  /// Ulæste beskeder i chatten med vennerne i spillet.
-  final int unread;
 
   @override
   Widget build(BuildContext context) {
@@ -1580,43 +1574,6 @@ class _TurnTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (unread > 0)
-                  Semantics(
-                    label: unread == 1
-                        ? tr('1 ny besked')
-                        : tr('{n} nye beskeder', {'n': unread}),
-                    excludeSemantics: true,
-                    child: Container(
-                      margin: const EdgeInsets.only(left: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Kort.pin,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.chat_bubble_rounded,
-                            color: Colors.white,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '$unread',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 Icon(
                   Icons.chevron_right,
                   color: mine ? Kort.paper : Kort.inkSoft,
