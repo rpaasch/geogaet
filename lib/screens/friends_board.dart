@@ -68,7 +68,7 @@ Friend? lowestFriend(Profile p) {
   return rows.isEmpty ? null : rows.last.friend;
 }
 
-/// Scoretavlen med venner. [compact] viser top 3 og en selv.
+/// Scoretavlen med venner. [compact] er udgaven på forsiden.
 class FriendsBoard extends StatelessWidget {
   const FriendsBoard({
     super.key,
@@ -92,12 +92,8 @@ class FriendsBoard extends StatelessWidget {
     final all = boardRows(profile);
     final hasGames = all.any((r) => r.stats.games > 0);
     final lowest = lowestFriend(profile);
-    var shown = all;
-    if (compact && all.length > 3) {
-      shown = all.take(3).toList();
-      final me = all.firstWhere((r) => r.isMe);
-      if (!shown.contains(me)) shown = [...shown, me];
-    }
+    // Tavlen står kun på forsiden, så alle skal med.
+    final shown = all;
     final card = Material(
       color: Colors.white.withValues(alpha: 0.75),
       shape: RoundedRectangleBorder(

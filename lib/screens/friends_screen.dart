@@ -280,14 +280,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           style: TextStyle(color: Kort.inkSoft, fontSize: 15),
                         ),
                         const SizedBox(height: 16),
-                        if (hasFriends) ...[
-                          FriendsBoard(
-                            profile: p,
-                            onChallenge: (f) =>
-                                Navigator.pop(context, PlayFriend(f)),
-                          ),
-                          const SizedBox(height: 20),
-                        ],
                       ] else ...[
                         Text(
                           tr('Tryk på en ven for at fjerne dem.'),
