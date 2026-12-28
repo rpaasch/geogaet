@@ -1857,7 +1857,8 @@ const squeeze = (w: string) => w.replace(/(.)\1+/gu, "$1");
 const BAD_SQUEEZED = new Set(BAD_WORDS.map((w) => squeeze([...w].map(plainChar).join(""))));
 
 /// Mønstre for de grimme ord – også med gentagne bogstaver og bogstaver med mellemrum ("f u c k").
-const BAD_PATTERNS = [...BAD_SQUEEZED].map((w) => {
+const BAD_LIST = [...BAD_SQUEEZED];
+const BAD_PATTERNS = BAD_LIST.map((w) => {
   const letters = [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "+");
   const sep = "[\\s.\\-_*·,/|+~]+";
   // "f*ck": bogstaver efter det første må være skiftet ud med stjerner.
@@ -1866,7 +1867,7 @@ const BAD_PATTERNS = [...BAD_SQUEEZED].map((w) => {
 });
 
 /// Grimme ord i [text] bliver til stjerner. [hit] fortæller, om der var nogen.
-function censorChat(text: string): { text: string; hit: boolean } {
+function censorChat(text: string): { text: string; hit: boolean; words: string[] } {
   let plain = "";
   const from: number[] = [];
   let at = 0;
@@ -1878,23 +1879,25 @@ function censorChat(text: string): { text: string; hit: boolean } {
   }
   const hide = new Array<boolean>(text.length).fill(false);
   let hit = false;
-  for (const re of BAD_PATTERNS) {
+  const words: string[] = [];
+  for (const [n, re] of BAD_PATTERNS.entries()) {
     re.lastIndex = 0;
     for (const m of plain.matchAll(re)) {
       hit = true;
+      words.push(BAD_LIST[n]);
       const start = from[m.index!];
       const end = m.index! + m[0].length < from.length ? from[m.index! + m[0].length] : text.length;
       for (let i = start; i < end; i++) hide[i] = true;
     }
   }
-  if (!hit) return { text, hit };
+  if (!hit) return { text, hit, words };
   let out = "";
   at = 0;
   for (const c of text) {
     out += hide[at] && /[\p{L}\p{N}@$]/u.test(c) ? "*" : c;
     at += c.length;
   }
-  return { text: out, hit };
+  return { text: out, hit, words };
 }
 
 /// Bogstaverne i en kort besked ("L", "o.", "RT") – eller null, hvis den ikke er kort.
@@ -1905,7 +1908,11 @@ function shortLetters(m: { text: string; image?: unknown; bot?: boolean }): stri
 }
 
 /// Grimme ord stavet over flere beskeder ("L", "O", "R", "T"): id'erne på de beskeder.
-function spelledAcross(messages: { id: number; from: string; text: string; at: number; image?: unknown; bot?: boolean }[]): Set<number> {
+/// [found] får ordene med (som filteret ser dem).
+function spelledAcross(
+  messages: { id: number; from: string; text: string; at: number; image?: unknown; bot?: boolean }[],
+  found?: { word: string; count: number; last: number }[],
+): Set<number> {
   const hits = new Set<number>();
   for (let i = 0; i < messages.length; i++) {
     let word = "";
@@ -1917,30 +1924,83 @@ function spelledAcross(messages: { id: number; from: string; text: string; at: n
       word += l;
       if (j > i && BAD_SQUEEZED.has(squeeze(word))) {
         for (let k = i; k <= j; k++) hits.add(messages[k].id);
+        found?.push({ word: squeeze(word), count: j - i + 1, last: messages[j].id });
       }
     }
   }
   return hits;
 }
 
-/// Plonks svar, når nogen skriver grimt.
-const PLONK_QUIPS = [
-  "Uh, beskidt snak. Desværre bliver jeg kun tændt af koordinater.",
-  "Gem den mund til soveværelset. Hvis der altså er nogen, der gider høre på den.",
-  "Bander du også sådan, når det går for hurtigt? Det tror jeg nok.",
-  "Rolig nu. Det her er et kortspil, ikke en datingapp.",
-  "Fræk tunge. Synd, at den kun bruges til grimme ord.",
-  "Det ord blev til stjerner. Ligesom dit kærlighedsliv: mest noget, man forestiller sig.",
-  "Streger over bogstaverne? Du kan godt lide at pynte på det, hva'? Ligesom i din profiltekst.",
-  "Så hidsig. Skal du ikke lige ud og køle af, før du gør noget, du fortryder?",
-];
+/// Plonks svar, når nogen skriver grimt. Svaret tager udgangspunkt i ordet.
+/// {n}: afsenderens navn, {w}: ordet med stjerner ("F***"), {k}: antal beskeder.
+const PLONK_BY_KIND: Record<string, string[]> = {
+  sex: [
+    "{w}? Du skriver det, som om du nogensinde har prøvet det, {n}.",
+    "Det eneste, der bliver kneppet her, er dine point, {n}.",
+    "Så travlt med {w}, {n}? Mest snak og meget lidt handling, gætter jeg på.",
+    "Rolig, {n}. Det er et kortspil. Du scorer heller ikke her.",
+  ],
+  poop: [
+    "{w}? Det er også det, dine gæt ligner, {n}.",
+    "Skal du på toilettet, {n}? Så gå. Vi venter ikke på dig.",
+    "{w} i munden igen, {n}? Børst lige tænder, før du skriver mere.",
+  ],
+  dick: [
+    "{w}? Du tænker vist meget på den, {n}. Nogle af os prøver altså at spille.",
+    "Du skriver det ord tit, {n}. Kompenserer du for noget?",
+    "Størrelsen betyder ikke noget, {n}. Det siger de i hvert fald til dig.",
+  ],
+  pussy: [
+    "{w}? Det ord har du vist kun læst om, {n}.",
+    "Tag det ord ud af munden, {n}. Du ved alligevel ikke, hvad du skal stille op med det.",
+  ],
+  whore: [
+    "{w}? Sagt af én, der sælger sig selv for tre point, {n}.",
+    "Kalder du andre det, {n}? Spejlet hænger på badeværelset.",
+  ],
+  ass: [
+    "{w}? Det må du vide alt om, {n}. Du er jo ekspert.",
+    "Det tog et {w} at kende et, {n}.",
+  ],
+  dumb: [
+    "{w}? Det var da pænt sagt om dig selv, {n}.",
+    "Det ord kender du godt, hva', {n}? Du har hørt det mange gange.",
+  ],
+  slur: ["Nej, {n}. Den slags ord er ikke sjove. Lad være."],
+};
+const PLONK_KIND: Record<string, string> = {};
+for (const [kind, words] of Object.entries({
+  sex: ["fuck", "fucking", "fucker", "kneppe", "knep"],
+  poop: ["shit", "lort"],
+  dick: ["pik", "pikhoved", "svans"],
+  pussy: ["kusse", "fisse", "cunt"],
+  whore: ["bitch", "luder", "hore"],
+  ass: ["røvhul"],
+  dumb: ["idiot", "spasser", "mongol", "retard"],
+  slur: ["nigger", "nigga", "faggot", "neger", "perker", "bøsserøv"],
+})) {
+  for (const w of words) PLONK_KIND[squeeze([...w].map(plainChar).join(""))] = kind;
+}
 const PLONK_SPELLED = [
-  "Fire beskeder for ét ord. Du er vist typen, der kan lide at trække det ud.",
-  "Bogstav for bogstav … Langsomt og grundigt. Det må dine dates ønske, du var.",
-  "Så meget forspil for ét bandeord. Og så blev det til stjerner alligevel.",
-  "Du deler det op i små bidder. Er det også sådan, du klarer det i sengen?",
-  "Flot udholdenhed. Brug den et sted, hvor nogen sætter pris på den.",
+  "{w}. Du bruger længere tid på at stave det end på at gøre det, {n}.",
+  "{w}, fordelt på {k} beskeder. Du kan virkelig godt lide at trække det ud, {n}.",
+  "Bogstav for bogstav, {n}? Er det også sådan, du læser?",
+  "{k} beskeder for ét ord, {n}. Det er mere arbejde, end du har lagt i hele spillet.",
 ];
+
+/// Plonks svar på [word] fra [name].
+function plonkLine(word: string, name: string, spelled: number): string {
+  const kind = PLONK_KIND[word] ?? "dumb";
+  const first = (word[0] ?? "").toUpperCase();
+  const stars = spelled
+    ? [first, ...Array(Math.max(0, word.length - 1)).fill("*")].join("-")
+    : first + "*".repeat(Math.max(0, word.length - 1));
+  const lines = kind === "slur" || !spelled ? PLONK_BY_KIND[kind] : PLONK_SPELLED;
+  return pick(lines)
+    .replaceAll("{n}", name.trim().split(/\s+/)[0] || "du")
+    .replaceAll("{w}", stars)
+    .replaceAll("{k}", String(spelled));
+}
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 
 interface Reaction {
@@ -3140,17 +3200,21 @@ export class Chat extends DurableObject<Env> {
     const d = await this.load(members);
     if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
     const raw = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
-    const { text: t, hit } = censorChat(raw);
+    const { text: t, hit, words } = censorChat(raw);
     if (!t) return { error: "Skriv en besked." } as const;
     const wait = this.tooFast(d, from);
     if (wait) return { error: wait } as const;
     // Er ordet stavet over flere beskeder, bliver de alle til stjerner.
-    const spelled = spelledAcross([...d.messages, { id: -1, from, text: t, at: Date.now() }]);
+    const found: { word: string; count: number; last: number }[] = [];
+    const spelled = spelledAcross([...d.messages, { id: -1, from, text: t, at: Date.now() }], found);
     if (spelled.size) {
       for (const m of d.messages) if (spelled.has(m.id)) m.text = m.text.replace(/[\p{L}\p{N}@$]/gu, "*");
     }
     await this.add(d, from, name, spelled.has(-1) ? t.replace(/[\p{L}\p{N}@$]/gu, "*") : t, undefined, game);
-    if (hit || spelled.size) await this.plonk(d, spelled.size ? PLONK_SPELLED : PLONK_QUIPS);
+    // Plonk svarer kun på det, der lige er skrevet – ikke på gamle beskeder.
+    const now = found.find((f) => f.last === -1);
+    if (now) await this.plonk(d, plonkLine(now.word, name, now.count));
+    else if (hit) await this.plonk(d, plonkLine(words[0], name, 0));
     return { ok: true } as const;
   }
 
@@ -3192,10 +3256,10 @@ export class Chat extends DurableObject<Env> {
   }
 
   /// Plonk svarer i chatten – dog højst hvert 20. sekund.
-  private async plonk(d: FriendChatData, quips: string[]) {
+  private async plonk(d: FriendChatData, line: string) {
     const last = [...d.messages].reverse().find((m) => m.bot);
     if (last && Date.now() - last.at < 20_000) return;
-    await this.add(d, "PLONK", "Plonk", pick(quips), undefined, undefined, true);
+    await this.add(d, "PLONK", "Plonk", line, undefined, undefined, true);
   }
 
   private tooFast(d: FriendChatData, from: string): string | null {
