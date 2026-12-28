@@ -1935,36 +1935,35 @@ function spelledAcross(
 /// {n}: afsenderens navn, {w}: ordet med stjerner ("F***"), {k}: antal beskeder.
 const PLONK_BY_KIND: Record<string, string[]> = {
   sex: [
-    "{w}? Du skriver det, som om du nogensinde har prøvet det, {n}.",
-    "Det eneste, der bliver kneppet her, er dine point, {n}.",
-    "Så travlt med {w}, {n}? Mest snak og meget lidt handling, gætter jeg på.",
-    "Rolig, {n}. Det er et kortspil. Du scorer heller ikke her.",
+    "{w}? Uha, {n}. Det her er et kortspil, ikke et motel.",
+    "Rolig nu, {n}. Gem lidenskaben til næste runde.",
+    "Så fræk, {n}. Jeg rødmer helt bag stjernerne.",
   ],
   poop: [
-    "{w}? Det er også det, dine gæt ligner, {n}.",
-    "Skal du på toilettet, {n}? Så gå. Vi venter ikke på dig.",
-    "{w} i munden igen, {n}? Børst lige tænder, før du skriver mere.",
+    "{w}? Det skal du ikke putte i munden, {n}.",
+    "Uha, {n}. Skal jeg finde en klud?",
+    "{w}? Gem det til toiletpausen, {n}.",
   ],
   dick: [
-    "{w}? Du tænker vist meget på den, {n}. Nogle af os prøver altså at spille.",
-    "Du skriver det ord tit, {n}. Kompenserer du for noget?",
-    "Størrelsen betyder ikke noget, {n}. Det siger de i hvert fald til dig.",
+    "{w}? {n} dog! Der sidder folk og spiser.",
+    "{w}? Den pakker vi lige væk igen, {n}.",
+    "Uha, {n}. Den slags tager vi ikke frem i chatten.",
   ],
   pussy: [
-    "{w}? Det ord har du vist kun læst om, {n}.",
-    "Tag det ord ud af munden, {n}. Du ved alligevel ikke, hvad du skal stille op med det.",
+    "{w}? {n}! Hold dig til landkortet.",
+    "Uha, {n}. Det ord holder vi under dynen.",
   ],
   whore: [
-    "{w}? Sagt af én, der sælger sig selv for tre point, {n}.",
-    "Kalder du andre det, {n}? Spejlet hænger på badeværelset.",
+    "{w}? Det ord fik lige et rødt kort, {n}.",
+    "Hov, {n}. Vi taler pænt om hinanden – og grimt om hinandens gæt.",
   ],
   ass: [
-    "{w}? Det må du vide alt om, {n}. Du er jo ekspert.",
-    "Det tog et {w} at kende et, {n}.",
+    "{w}? Bagdelen holder vi i bukserne, {n}.",
+    "{w}? Det ord fik lige et spark bagi, {n}.",
   ],
   dumb: [
-    "{w}? Det var da pænt sagt om dig selv, {n}.",
-    "Det ord kender du godt, hva', {n}? Du har hørt det mange gange.",
+    "{w}? Ingen er dumme her, {n}. Nogle gætter bare … kreativt.",
+    "Hov, {n}. Vi driller gættene, ikke hinanden.",
   ],
   slur: ["Nej, {n}. Den slags ord er ikke sjove. Lad være."],
 };
@@ -1982,10 +1981,10 @@ for (const [kind, words] of Object.entries({
   for (const w of words) PLONK_KIND[squeeze([...w].map(plainChar).join(""))] = kind;
 }
 const PLONK_SPELLED = [
-  "{w}. Du bruger længere tid på at stave det end på at gøre det, {n}.",
-  "{w}, fordelt på {k} beskeder. Du kan virkelig godt lide at trække det ud, {n}.",
-  "Bogstav for bogstav, {n}? Er det også sådan, du læser?",
-  "{k} beskeder for ét ord, {n}. Det er mere arbejde, end du har lagt i hele spillet.",
+  "{w}. Fint stavet, {n}! Desværre stadig ikke tilladt.",
+  "{w} over {k} beskeder? Godt forsøgt, {n}. Jeg kan også stave.",
+  "Bogstav for bogstav, {n}? Snedigt. Men nej.",
+  "{k} beskeder for ét ord? Den flid kunne du bruge på at gætte, {n}.",
 ];
 
 /// Plonks svar på [word] fra [name].
