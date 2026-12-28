@@ -1925,21 +1925,21 @@ function spelledAcross(messages: { id: number; from: string; text: string; at: n
 
 /// Plonks svar, når nogen skriver grimt.
 const PLONK_QUIPS = [
-  "Wow. Et helt sprog at vælge imellem, og så valgte du det der.",
-  "Din mor læser med. Hun er skuffet.",
-  "Det ord er for voksne. Kom igen, når du er blevet det.",
-  "Imponerende, du kan bande. Kan du også finde Danmark på et kort?",
-  "Sådan skriver folk, der er ved at tabe. Bare sig det.",
-  "Streger over bogstaverne? Det mest kreative, du har lavet i dag.",
-  "Bandeord: 1. Hjerneceller: også 1.",
-  "Gem det til køen i Netto. Der passer det bedre ind.",
+  "Uh, beskidt snak. Desværre bliver jeg kun tændt af koordinater.",
+  "Gem den mund til soveværelset. Hvis der altså er nogen, der gider høre på den.",
+  "Bander du også sådan, når det går for hurtigt? Det tror jeg nok.",
+  "Rolig nu. Det her er et kortspil, ikke en datingapp.",
+  "Fræk tunge. Synd, at den kun bruges til grimme ord.",
+  "Det ord blev til stjerner. Ligesom dit kærlighedsliv: mest noget, man forestiller sig.",
+  "Streger over bogstaverne? Du kan godt lide at pynte på det, hva'? Ligesom i din profiltekst.",
+  "Så hidsig. Skal du ikke lige ud og køle af, før du gør noget, du fortryder?",
 ];
 const PLONK_SPELLED = [
-  "Fire beskeder på ét bandeord. Det er mere arbejde, end du har lagt i hele spillet.",
-  "Bogstav for bogstav … Er det også sådan, du læser?",
-  "Flot stavet! Første gang i dag, du har ramt rigtigt.",
-  "Så meget besvær for ét grimt ord. Du har vist for meget fritid.",
-  "Snedigt. Næsten lige så snedigt som dine gæt. Altså ikke.",
+  "Fire beskeder for ét ord. Du er vist typen, der kan lide at trække det ud.",
+  "Bogstav for bogstav … Langsomt og grundigt. Det må dine dates ønske, du var.",
+  "Så meget forspil for ét bandeord. Og så blev det til stjerner alligevel.",
+  "Du deler det op i små bidder. Er det også sådan, du klarer det i sengen?",
+  "Flot udholdenhed. Brug den et sted, hvor nogen sætter pris på den.",
 ];
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 
