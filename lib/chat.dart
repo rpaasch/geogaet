@@ -15,6 +15,7 @@ class ChatMessage {
     this.text,
     this.at, {
     this.image,
+    this.bot = false,
   });
   final int id;
   final String from;
@@ -24,6 +25,9 @@ class ChatMessage {
 
   /// Et billede i beskeden (ellers null).
   final ChatImage? image;
+
+  /// Skrevet af Plonk, ikke af en spiller.
+  final bool bot;
 
   static ChatMessage? fromJson(Map<String, dynamic> j) {
     final id = j['id'], from = j['from'], text = j['text'];
@@ -35,6 +39,7 @@ class ChatMessage {
       text,
       DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
       image: ChatImage.fromJson(j['image']),
+      bot: j['bot'] == true,
     );
   }
 

@@ -421,6 +421,7 @@ const _en = <String, String>{
   "Dig mod {name}: {w}–{l}": "You vs {name}: {w}–{l}",
   "({n} uafgjort)": "({n} drawn)",
   "Scoretavle med venner": "Leaderboard with friends",
+  "Plonk siger: {text}": "Plonk says: {text}",
   "Point i gennemsnit pr. runde med venner":
       "Average points per round with friends",
   "Spil med venner – så kommer I på tavlen.":

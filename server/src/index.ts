@@ -1837,19 +1837,111 @@ interface ChatMessage {
 /// Ord, der ikke må stå i chatten (dansk og engelsk). Bliver til stjerner.
 /// Bevidst kort: det er et groft filter – anmeld og bloker tager resten.
 const BAD_WORDS = [
-  "fuck", "fucking", "shit", "cunt", "bitch", "nigger", "nigga", "faggot", "retard",
+  "fuck", "fucking", "fucker", "shit", "cunt", "bitch", "nigger", "nigga", "faggot", "retard",
   "kusse", "fisse", "luder", "bøsserøv", "neger", "perker", "spasser", "mongol", "idiot", "hore",
   "pikhoved", "lort", "kneppe", "knep", "røvhul", "svans", "pik",
 ];
 
-/// Rydder en chatbesked: mellemrum samles, højst 280 tegn, grimme ord bliver til stjerner.
-function cleanChat(text: string): string {
-  let t = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
-  for (const w of BAD_WORDS) {
-    t = t.replace(new RegExp(`(^|[^\\p{L}])(${w})(?=$|[^\\p{L}])`, "giu"), (_m, pre: string, word: string) => pre + "*".repeat(word.length));
-  }
-  return t;
+/// Tal og tegn, der bruges i stedet for bogstaver ("l0rt", "$hit").
+const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
+
+/// Ét tegn, som filteret ser det: små bogstaver uden streger og prikker ("Fū" → "fu").
+function plainChar(c: string): string {
+  const l = c.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+  return LEET[l] ?? l;
 }
+
+/// Samme bogstav flere gange i træk tæller som ét ("fuuuck" → "fuck").
+const squeeze = (w: string) => w.replace(/(.)\1+/gu, "$1");
+
+const BAD_SQUEEZED = new Set(BAD_WORDS.map((w) => squeeze([...w].map(plainChar).join(""))));
+
+/// Mønstre for de grimme ord – også med gentagne bogstaver og bogstaver med mellemrum ("f u c k").
+const BAD_PATTERNS = [...BAD_SQUEEZED].map((w) => {
+  const letters = [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "+");
+  const sep = "[\\s.\\-_*·,/|+~]+";
+  // "f*ck": bogstaver efter det første må være skiftet ud med stjerner.
+  const starred = letters[0] + letters.slice(1).map((l) => `(?:${l}|\\*+)`).join("");
+  return new RegExp(`(?<!\\p{L})(?:${starred}|${letters.join(sep)})(?![\\p{L}*])`, "giu");
+});
+
+/// Grimme ord i [text] bliver til stjerner. [hit] fortæller, om der var nogen.
+function censorChat(text: string): { text: string; hit: boolean } {
+  let plain = "";
+  const from: number[] = [];
+  let at = 0;
+  for (const c of text) {
+    const p = plainChar(c);
+    for (let i = 0; i < p.length; i++) from.push(at);
+    plain += p;
+    at += c.length;
+  }
+  const hide = new Array<boolean>(text.length).fill(false);
+  let hit = false;
+  for (const re of BAD_PATTERNS) {
+    re.lastIndex = 0;
+    for (const m of plain.matchAll(re)) {
+      hit = true;
+      const start = from[m.index!];
+      const end = m.index! + m[0].length < from.length ? from[m.index! + m[0].length] : text.length;
+      for (let i = start; i < end; i++) hide[i] = true;
+    }
+  }
+  if (!hit) return { text, hit };
+  let out = "";
+  at = 0;
+  for (const c of text) {
+    out += hide[at] && /[\p{L}\p{N}@$]/u.test(c) ? "*" : c;
+    at += c.length;
+  }
+  return { text: out, hit };
+}
+
+/// Bogstaverne i en kort besked ("L", "o.", "RT") – eller null, hvis den ikke er kort.
+function shortLetters(m: { text: string; image?: unknown; bot?: boolean }): string | null {
+  if (m.image || m.bot) return null;
+  const l = [...m.text].map(plainChar).join("").replace(/[^\p{L}]/gu, "");
+  return l.length >= 1 && l.length <= 3 && m.text.length <= 8 ? l : null;
+}
+
+/// Grimme ord stavet over flere beskeder ("L", "O", "R", "T"): id'erne på de beskeder.
+function spelledAcross(messages: { id: number; from: string; text: string; at: number; image?: unknown; bot?: boolean }[]): Set<number> {
+  const hits = new Set<number>();
+  for (let i = 0; i < messages.length; i++) {
+    let word = "";
+    for (let j = i; j < messages.length && j < i + 12; j++) {
+      const m = messages[j];
+      if (m.from !== messages[i].from || (j > i && m.at - messages[j - 1].at > 180_000)) break;
+      const l = shortLetters(m);
+      if (l === null) break;
+      word += l;
+      if (j > i && BAD_SQUEEZED.has(squeeze(word))) {
+        for (let k = i; k <= j; k++) hits.add(messages[k].id);
+      }
+    }
+  }
+  return hits;
+}
+
+/// Plonks svar, når nogen skriver grimt.
+const PLONK_QUIPS = [
+  "Iiih-aah! Det ord har jeg spist. Det smagte af gamle sokker. 🫏",
+  "Hov hov! Sådan taler vi ikke i stalden. Sig hellere gulerod. 🥕",
+  "Det ord er sendt på ferie til Lolland. Det kommer ikke hjem igen.",
+  "Pyha! Mine store ører blev helt røde. 🫏",
+  "Jeg byttede det ord for en halmballe. God handel!",
+  "Plonk her. Jeg har gravet det ord ned et sted på Bornholm.",
+  "Skrev du lige 'fantastisk'? Det tror jeg, du gjorde. 🫏",
+  "Iiih-aah! Fine streger over bogstaverne – men et æsel kan stadig læse.",
+];
+const PLONK_SPELLED = [
+  "Bogstav for bogstav? Jeg er et æsel, ikke et fæ. Iiih-aah! 🫏",
+  "Fint stavet! Jeg samlede bogstaverne op og fodrede dem til en ged.",
+  "Jeg kan godt tælle til fire. Næsten. Det ord er væk! 🫏",
+  "Snedigt! Men jeg har lært at stave i æselskolen. Jeg fik 12 i staldord.",
+  "Iiih-aah! Jeg nåede at æde alle bogstaverne, før de blev til noget.",
+];
+const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 
 interface Reaction {
   id: number;
@@ -2831,6 +2923,8 @@ interface FriendChatMessage {
   at: number;
   /// Et billede (gemt for sig selv under "img:<id>").
   image?: { id: string; w: number; h: number };
+  /// Skrevet af Plonk (fx når nogen skriver grimt).
+  bot?: boolean;
 }
 
 /// Billeder i chatten: højst så store (efter appen har gjort dem mindre).
@@ -3011,15 +3105,27 @@ export class Chat extends DurableObject<Env> {
     }
     return {
       key: chatKey(d.members),
-      messages: d.messages.slice(-60).filter((m) => !blocked.includes(m.from)),
+      messages: this.tidy(d.messages.slice(-60)).filter((m) => !blocked.includes(m.from)),
     };
+  }
+
+  /// Gamle beskeder, som filteret ikke fangede dengang, vises med stjerner nu.
+  private tidy(messages: FriendChatMessage[]): FriendChatMessage[] {
+    const spelled = spelledAcross(messages);
+    return messages.map((m) =>
+      m.bot || m.image
+        ? m
+        : { ...m, text: spelled.has(m.id) ? m.text.replace(/[\p{L}\p{N}@$]/gu, "*") : censorChat(m.text).text },
+    );
   }
 
   /// Seneste besked som opsummering (til listen over samtaler).
   async summary(): Promise<ChatSummary | null> {
     const d = (await this.ctx.storage.get<FriendChatData>("chat")) ?? null;
     const m = d?.messages[d.messages.length - 1];
-    return m ? { id: m.id, from: m.from, name: m.name, text: m.text, image: !!m.image, at: m.at } : null;
+    return m
+      ? { id: m.id, from: m.from, name: m.name, text: m.bot ? m.text : censorChat(m.text).text, image: !!m.image, at: m.at }
+      : null;
   }
 
   /// Seneste besked (til "ulæste" på vennelisten).
@@ -3033,11 +3139,18 @@ export class Chat extends DurableObject<Env> {
   async post(members: string[], from: string, name: string, text: string, game?: string) {
     const d = await this.load(members);
     if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
-    const t = cleanChat(text);
+    const raw = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
+    const { text: t, hit } = censorChat(raw);
     if (!t) return { error: "Skriv en besked." } as const;
     const wait = this.tooFast(d, from);
     if (wait) return { error: wait } as const;
-    await this.add(d, from, name, t, undefined, game);
+    // Er ordet stavet over flere beskeder, bliver de alle til stjerner.
+    const spelled = spelledAcross([...d.messages, { id: -1, from, text: t, at: Date.now() }]);
+    if (spelled.size) {
+      for (const m of d.messages) if (spelled.has(m.id)) m.text = m.text.replace(/[\p{L}\p{N}@$]/gu, "*");
+    }
+    await this.add(d, from, name, spelled.has(-1) ? t.replace(/[\p{L}\p{N}@$]/gu, "*") : t, undefined, game);
+    if (hit || spelled.size) await this.plonk(d, spelled.size ? PLONK_SPELLED : PLONK_QUIPS);
     return { ok: true } as const;
   }
 
@@ -3078,9 +3191,16 @@ export class Chat extends DurableObject<Env> {
     return { bytes, type: imageType(new Uint8Array(bytes)) ?? "application/octet-stream" };
   }
 
+  /// Plonk svarer i chatten – dog højst hvert 20. sekund.
+  private async plonk(d: FriendChatData, quips: string[]) {
+    const last = [...d.messages].reverse().find((m) => m.bot);
+    if (last && Date.now() - last.at < 20_000) return;
+    await this.add(d, "PLONK", "Plonk", pick(quips), undefined, undefined, true);
+  }
+
   private tooFast(d: FriendChatData, from: string): string | null {
     const now = Date.now();
-    const mine = d.messages.filter((m) => m.from === from);
+    const mine = d.messages.filter((m) => m.from === from && !m.bot);
     if (mine.length && now - mine[mine.length - 1].at < 1000) return "Vent et øjeblik.";
     if (mine.filter((m) => now - m.at < 600_000).length >= 30) return "Du har skrevet mange beskeder. Vent lidt.";
     return null;
@@ -3093,6 +3213,7 @@ export class Chat extends DurableObject<Env> {
     text: string,
     image: FriendChatMessage["image"],
     game?: string,
+    bot = false,
   ) {
     const now = Date.now();
     d.messages.push({
@@ -3102,6 +3223,7 @@ export class Chat extends DurableObject<Env> {
       text,
       at: now,
       ...(image ? { image } : {}),
+      ...(bot ? { bot: true } : {}),
     });
     // Samtalen står på hver deltagers liste over samtaler.
     const latest: ChatSummary = { id: d.messages[d.messages.length - 1].id, from, name, text, image: !!image, at: now };
@@ -3116,7 +3238,8 @@ export class Chat extends DurableObject<Env> {
     const targets: string[] = [];
     const online = this.online();
     for (const uid of d.members) {
-      if (uid === from || d.pushed.includes(uid) || online.has(uid)) continue;
+      // Plonks svar giver ingen notifikation.
+      if (bot || uid === from || d.pushed.includes(uid) || online.has(uid)) continue;
       try {
         if ((await this.env.USER.get(this.env.USER.idFromName(uid)).blockedList()).includes(from)) continue;
       } catch {}

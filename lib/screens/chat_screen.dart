@@ -380,6 +380,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final first = newDay || prev.from != e.from || !joins(prev.at, e.at);
       final last = next == null || next.from != e.from || !joins(e.at, next.at);
       if (newDay) rows.add(_DayLabel(_day(e.at)));
+      if (e.m?.bot == true) {
+        rows.add(_PlonkRow(key: ValueKey('m${e.m!.id}'), text: e.m!.text));
+        continue;
+      }
       final mine = e.from == _me;
       rows.add(
         _MessageRow(
@@ -612,6 +616,74 @@ class ChatAvatar extends StatelessWidget {
             fontWeight: FontWeight.w800,
             fontSize: size * 0.45,
             height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Plonk siger noget i chatten – fx når nogen har skrevet grimt.
+class _PlonkRow extends StatelessWidget {
+  const _PlonkRow({super.key, required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width.clamp(0, 720).toDouble();
+    return Semantics(
+      label: tr('Plonk siger: {text}', {'text': text}),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width * 0.86),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                const Mascot(size: 44, holdingPin: false),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4D6),
+                      border: Border.all(color: Kort.ink, width: 1.5),
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(18),
+                        topRight: Radius.circular(18),
+                        bottomRight: Radius.circular(18),
+                        bottomLeft: Radius.circular(4),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Plonk',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: Kort.pin,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          text,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            height: 1.3,
+                            color: Kort.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
