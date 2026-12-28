@@ -1049,7 +1049,9 @@ export default {
       if (!others.every((o) => me.friends.includes(o))) return json({ error: "Kun venner kan chatte." }, 400);
       const members = [uid, ...others];
       const stub = chatStub(env, members);
-      if (chatMatch[1] === "/send") return json(await stub.post(members, uid, me.name, String(body.text ?? "")));
+      if (chatMatch[1] === "/send") {
+        return json(await stub.post(members, uid, me.name, String(body.text ?? ""), undefined, Number(body.replyTo) || undefined));
+      }
       if (chatMatch[1] === "/report") return json(await stub.report(members, uid, me.name, Number(body.id)));
       return json(await stub.read(members, uid));
     }
@@ -1151,7 +1153,7 @@ export default {
         });
       }
       if (turnMatch[2] === "/chat" && request.method === "POST") {
-        return json(await stub.chat(String(body.token ?? ""), String(body.text ?? "")));
+        return json(await stub.chat(String(body.token ?? ""), String(body.text ?? ""), Number(body.replyTo) || undefined));
       }
       if (turnMatch[2] === "/report" && request.method === "POST") {
         return json(await stub.report(String(body.token ?? ""), Number(body.id)));
@@ -2417,14 +2419,14 @@ export class Turn extends DurableObject<Env> {
   }
 
   /// En chatbesked fra [token] til vennerne i spillet.
-  async chat(token: string, text: string) {
+  async chat(token: string, text: string, replyTo?: number) {
     const g = await this.load();
     if (!g) return { error: "Spillet findes ikke længere." };
     const me = g.players.find((p) => p.token === token);
     if (!me) return { error: "Du er ikke med i dette spil." };
     const members = this.chatMembers(g);
     if (!members || !me.uid) return { error: "Chatten kræver, at alle i spillet har en profil." };
-    const r = await chatStub(this.env, members).post(members, me.uid, me.name, text, g.code);
+    const r = await chatStub(this.env, members).post(members, me.uid, me.name, text, g.code, replyTo);
     if ("error" in r) return r;
     this.notify();
     return this.view(token);
@@ -2984,6 +2986,8 @@ interface FriendChatMessage {
   image?: { id: string; w: number; h: number };
   /// Skrevet af Plonk (fx når nogen skriver grimt).
   bot?: boolean;
+  /// Et svar på en tidligere besked (kopi af det vigtigste, så det kan vises).
+  reply?: { id: number; from: string; name: string; text: string; image?: boolean };
 }
 
 /// Billeder i chatten: højst så store (efter appen har gjort dem mindre).
@@ -3174,7 +3178,20 @@ export class Chat extends DurableObject<Env> {
     return messages.map((m) =>
       m.bot || m.image
         ? m
-        : { ...m, text: spelled.has(m.id) ? m.text.replace(/[\p{L}\p{N}@$]/gu, "*") : censorChat(m.text).text },
+        : {
+            ...m,
+            text: spelled.has(m.id) ? m.text.replace(/[\p{L}\p{N}@$]/gu, "*") : censorChat(m.text).text,
+            ...(m.reply
+              ? {
+                  reply: {
+                    ...m.reply,
+                    text: spelled.has(m.reply.id)
+                      ? m.reply.text.replace(/[\p{L}\p{N}@$]/gu, "*")
+                      : censorChat(m.reply.text).text,
+                  },
+                }
+              : {}),
+          },
     );
   }
 
@@ -3195,7 +3212,7 @@ export class Chat extends DurableObject<Env> {
   }
 
   /// En besked fra [from]. Højst én pr. sekund og 30 pr. 10 minutter.
-  async post(members: string[], from: string, name: string, text: string, game?: string) {
+  async post(members: string[], from: string, name: string, text: string, game?: string, replyTo?: number) {
     const d = await this.load(members);
     if (!d.members.includes(from)) return { error: "Du er ikke med i denne chat." } as const;
     const raw = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
@@ -3209,7 +3226,17 @@ export class Chat extends DurableObject<Env> {
     if (spelled.size) {
       for (const m of d.messages) if (spelled.has(m.id)) m.text = m.text.replace(/[\p{L}\p{N}@$]/gu, "*");
     }
-    await this.add(d, from, name, spelled.has(-1) ? t.replace(/[\p{L}\p{N}@$]/gu, "*") : t, undefined, game);
+    const orig = replyTo ? d.messages.find((m) => m.id === replyTo) : undefined;
+    const reply = orig
+      ? {
+          id: orig.id,
+          from: orig.from,
+          name: orig.name,
+          text: (orig.bot ? orig.text : censorChat(orig.text).text).slice(0, 120),
+          ...(orig.image ? { image: true } : {}),
+        }
+      : undefined;
+    await this.add(d, from, name, spelled.has(-1) ? t.replace(/[\p{L}\p{N}@$]/gu, "*") : t, undefined, game, false, reply);
     // Plonk svarer kun på det, der lige er skrevet – ikke på gamle beskeder.
     const now = found.find((f) => f.last === -1);
     if (now) await this.plonk(d, plonkLine(now.word, name, now.count));
@@ -3277,6 +3304,7 @@ export class Chat extends DurableObject<Env> {
     image: FriendChatMessage["image"],
     game?: string,
     bot = false,
+    reply?: FriendChatMessage["reply"],
   ) {
     const now = Date.now();
     d.messages.push({
@@ -3287,6 +3315,7 @@ export class Chat extends DurableObject<Env> {
       at: now,
       ...(image ? { image } : {}),
       ...(bot ? { bot: true } : {}),
+      ...(reply ? { reply } : {}),
     });
     // Samtalen står på hver deltagers liste over samtaler.
     const latest: ChatSummary = { id: d.messages[d.messages.length - 1].id, from, name, text, image: !!image, at: now };

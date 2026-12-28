@@ -86,6 +86,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Sig hej til Maja'), findsOneWidget);
       await tester.tap(find.byTooltip('Vælg et billede'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fotos'));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
       );
@@ -140,11 +142,10 @@ void main() {
 
       live.incoming.add('{"type":"typing","from":"MAJA123","name":"Maja"}');
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Maja skriver …'), findsOneWidget);
-      expect(find.text('skriver …'), findsOneWidget);
+      expect(find.bySemanticsLabel('Maja skriver …'), findsNWidgets(2));
       // Uden mere fra Maja forsvinder prikkerne.
       await tester.pump(const Duration(seconds: 7));
-      expect(find.text('Maja skriver …'), findsNothing);
+      expect(find.bySemanticsLabel('Maja skriver …'), findsNothing);
 
       // En ny besked: chatten hentes med det samme.
       final before = reads;
@@ -163,6 +164,73 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
       unawaited(live.incoming.close());
+    }, () => client);
+  });
+
+  testWidgets('stryg til højre for at svare', (tester) async {
+    forceLanguage(danish: true);
+    SharedPreferences.setMockInitialValues({
+      'user_id': 'RASMUS1',
+      'user_secret': 'hemmelig',
+      'name': 'Rasmus',
+    });
+    ChatLive.connect = (_) => _Channel();
+    final sent = <Map<String, dynamic>>[];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final client = MockClient((req) async {
+      if (req.url.path == '/api/chats/send') {
+        sent.add(jsonDecode(req.body) as Map<String, dynamic>);
+        return http.Response('{"ok":true}', 200);
+      }
+      return http.Response(
+        jsonEncode({
+          'messages': [
+            {
+              'id': 7,
+              'from': 'MAJA123',
+              'name': 'Maja',
+              'text': 'Revanche?',
+              'at': now,
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ChatScreen(withUids: ['MAJA123'], title: 'Maja'),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.drag(find.text('Revanche?'), const Offset(120, 0));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Svar til Maja'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Ja tak!');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(sent.single['text'], 'Ja tak!');
+      expect(sent.single['replyTo'], 7);
+      expect(find.text('Svar til Maja'), findsNothing);
+
+      // Tryk længe: menuen har "Svar".
+      await tester.longPress(find.text('Revanche?').first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Svar'), findsOneWidget);
+      await tester.tap(find.text('Svar'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Svar til Maja'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
     }, () => client);
   });
 }

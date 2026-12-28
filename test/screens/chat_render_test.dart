@@ -109,7 +109,7 @@ void main() {
       'id': 41,
       'from': 'PLONK',
       'name': 'Plonk',
-      'text': 'Din mor læser med. Hun er skuffet.',
+      'text': 'L***? Det skal du ikke putte i munden, Maja.',
       'at': at(0, 9, 1),
       'bot': true,
     },
@@ -119,6 +119,19 @@ void main() {
       'name': 'Maja',
       'text': '😂👍',
       'at': at(0, 9, 2),
+    },
+    {
+      'id': 43,
+      'from': 'MAJA123',
+      'name': 'Maja',
+      'text': 'Ja! Revanche i aften',
+      'at': at(0, 9, 2),
+      'reply': {
+        'id': 3,
+        'from': 'RASMUS1',
+        'name': 'Rasmus',
+        'text': 'Revanche?',
+      },
     },
     {
       'id': 5,
@@ -181,6 +194,8 @@ void main() {
         live.incoming.add('{"type":"ready"}');
         live.incoming.add('{"type":"typing","from":"MAJA123","name":"Maja"}');
         await tester.tap(find.byTooltip('Vælg et billede'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Fotos'));
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 300)),
         );

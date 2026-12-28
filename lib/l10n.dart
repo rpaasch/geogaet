@@ -422,6 +422,20 @@ const _en = <String, String>{
   "({n} uafgjort)": "({n} drawn)",
   "Scoretavle med venner": "Leaderboard with friends",
   "Plonk siger: {text}": "Plonk says: {text}",
+  "Svar ikke": "Cancel reply",
+  "Kamera": "Camera",
+  "Beskeden er for gammel til at blive vist.":
+      "That message is too old to show.",
+  "Besked": "Message",
+  "Billede": "Photo",
+  "Svar til dig selv": "Reply to yourself",
+  "Svar til {name}": "Reply to {name}",
+  "Ikke leveret": "Not delivered",
+  "Svar på {name}: {text}": "Reply to {name}: {text}",
+  "Kun I kan se chatten, og den følger med fra spil til spil. Stryg en besked til højre for at svare på den. Tryk længe for flere muligheder.": "Only you can see this chat, and it carries over from game to game. Swipe a message to the right to reply. Press and hold for more options.",
+  "Leveret": "Delivered",
+  "Flere muligheder": "More options",
+  "Fotos": "Photos",
   "Point i gennemsnit pr. runde med venner":
       "Average points per round with friends",
   "Spil med venner – så kommer I på tavlen.":

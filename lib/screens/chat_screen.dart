@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,7 +11,6 @@ import '../dialogs.dart';
 import '../friends.dart';
 import '../l10n.dart';
 import '../mascot.dart';
-import '../theme.dart';
 import '../turns.dart';
 
 /// Vælger et billede fra kameraet eller fotoalbummet. Kan skiftes i tests.
@@ -25,10 +25,11 @@ Future<XFile?> Function(ImageSource source) pickChatImage = (source) =>
 
 /// En besked, der er ved at blive sendt (eller ikke kunne sendes).
 class _Pending {
-  _Pending({this.text, this.bytes, this.width = 0, this.height = 0})
+  _Pending({this.text, this.bytes, this.width = 0, this.height = 0, this.reply})
     : at = DateTime.now(),
       key = UniqueKey();
   final String? text;
+  final ChatReply? reply;
   final Uint8List? bytes;
   final int width;
   final int height;
@@ -72,6 +73,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _error;
   ChatLive? _live;
   var _ticks = 0;
+
+  /// Beskeden, man er ved at svare på.
+  ChatMessage? _replyTo;
+
+  /// Nøgler til beskederne, så man kan hoppe til den, der blev svaret på.
+  final Map<int, GlobalKey> _rowKeys = {};
+
+  /// Beskeden, der lige blev hoppet til (lyser kort op).
+  int? _flash;
 
   /// Dem, der skriver lige nu (navn), og et løbenummer for hvert "skriver".
   final Map<String, ({String name, int seq})> _typing = {};
@@ -177,8 +187,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (t.isEmpty) return;
     _text.clear();
     _live?.stoppedTyping();
-    final p = _Pending(text: t);
-    setState(() => _pending.add(p));
+    final reply = _replyTo;
+    final p = _Pending(
+      text: t,
+      reply: reply == null ? null : ChatReply.of(reply),
+    );
+    setState(() {
+      _pending.add(p);
+      _replyTo = null;
+    });
     _deliver(p);
   }
 
@@ -195,9 +212,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           game: game?.code,
         );
       } else if (game != null) {
-        await TurnApi.chat(game, p.text!);
+        await TurnApi.chat(game, p.text!, replyTo: p.reply?.id);
       } else {
-        await ChatApi.send(widget.withUids, p.text!);
+        await ChatApi.send(widget.withUids, p.text!, replyTo: p.reply?.id);
       }
       widget.onSent?.call();
       await _load();
@@ -248,49 +265,89 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // ------------------------------------------------------------- tryk længe
 
-  Future<void> _options(ChatMessage m) async {
-    final mine = m.from == _me;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Kort.paper,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (m.text.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: Text(tr('Kopiér')),
-                onTap: () => Navigator.of(context).pop('copy'),
-              ),
-            if (!mine) ...[
-              ListTile(
-                leading: const Icon(Icons.flag_outlined),
-                title: Text(tr('Anmeld besked')),
-                subtitle: Text(tr('Beskeden sendes til Plonkadonk.')),
-                onTap: () => Navigator.of(context).pop('report'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.block_rounded),
-                title: Text(tr('Bloker {name}', {'name': m.name})),
-                subtitle: Text(
-                  tr('Du ser ikke flere beskeder fra {name}.', {
-                    'name': m.name,
-                  }),
-                ),
-                onTap: () => Navigator.of(context).pop('block'),
-              ),
-            ],
-            const SizedBox(height: 8),
-          ],
+  void _reply(ChatMessage m) {
+    HapticFeedback.selectionClick();
+    setState(() => _replyTo = m);
+    _focus.requestFocus();
+  }
+
+  /// Hop til beskeden, der blev svaret på, og lys den kort op.
+  void _jumpTo(int id) {
+    final ctx = _rowKeys[id]?.currentContext;
+    if (ctx == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Beskeden er for gammel til at blive vist.')),
         ),
+      );
+      return;
+    }
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0.4,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+    setState(() => _flash = id);
+    Timer(const Duration(milliseconds: 1200), () {
+      if (mounted && _flash == id) setState(() => _flash = null);
+    });
+  }
+
+  /// Tryk længe: beskeden løftes frem, og en menu viser sig (som i Beskeder).
+  Future<void> _options(ChatMessage m, Rect rect, Widget preview) async {
+    final mine = m.from == _me;
+    HapticFeedback.mediumImpact();
+    final choice = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: tr('Luk'),
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (context, _, _) => _MessageMenu(
+        rect: rect,
+        preview: preview,
+        mine: mine,
+        items: [
+          if (!m.bot)
+            (
+              id: 'reply',
+              label: tr('Svar'),
+              icon: Icons.reply_rounded,
+              red: false,
+            ),
+          if (m.text.isNotEmpty && m.image == null)
+            (
+              id: 'copy',
+              label: tr('Kopiér'),
+              icon: Icons.copy_rounded,
+              red: false,
+            ),
+          if (!mine && !m.bot) ...[
+            (
+              id: 'report',
+              label: tr('Anmeld besked'),
+              icon: Icons.flag_outlined,
+              red: false,
+            ),
+            (
+              id: 'block',
+              label: tr('Bloker {name}', {'name': m.name}),
+              icon: Icons.block_rounded,
+              red: true,
+            ),
+          ],
+        ],
       ),
+      transitionBuilder: (context, a, _, child) =>
+          FadeTransition(opacity: a, child: child),
     );
     if (!mounted || choice == null) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      if (choice == 'copy') {
+      if (choice == 'reply') {
+        _reply(m);
+      } else if (choice == 'copy') {
         await Clipboard.setData(ClipboardData(text: m.text));
         messenger.showSnackBar(SnackBar(content: Text(tr('Kopieret.'))));
       } else if (choice == 'report') {
@@ -344,6 +401,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _attach() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) =>
+          _AttachSheet(onPick: (s) => Navigator.of(context).pop(s)),
+    );
+    if (source != null) _pickImage(source);
+  }
+
   void _openImage(ChatImage img) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
@@ -370,50 +437,79 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       for (final m in messages) (m: m, p: null, from: m.from, at: m.at),
       for (final p in _pending) (m: null, p: p, from: _me ?? '', at: p.at),
     ];
+    // "Leveret" står under ens seneste besked, hvis den er den nyeste.
+    final lastMine = all.lastIndexWhere((e) => e.from == _me && e.m != null);
     for (var i = 0; i < all.length; i++) {
       final e = all[i];
       final prev = i > 0 ? all[i - 1] : null;
       final next = i < all.length - 1 ? all[i + 1] : null;
-      final newDay = prev == null || !_sameDay(prev.at, e.at);
+      // Tidspunkt i midten ved ny dag eller efter en times pause.
+      final stamp =
+          prev == null ||
+          !_sameDay(prev.at, e.at) ||
+          e.at.difference(prev.at).inMinutes >= 60;
       bool joins(DateTime a, DateTime b) =>
-          b.difference(a).inMinutes.abs() < 5 && _sameDay(a, b);
-      final first = newDay || prev.from != e.from || !joins(prev.at, e.at);
-      final last = next == null || next.from != e.from || !joins(e.at, next.at);
-      if (newDay) rows.add(_DayLabel(_day(e.at)));
-      if (e.m?.bot == true) {
-        rows.add(_PlonkRow(key: ValueKey('m${e.m!.id}'), text: e.m!.text));
-        continue;
-      }
-      final mine = e.from == _me;
+          b.difference(a).inMinutes.abs() < 3 && _sameDay(a, b);
+      final nextStamp =
+          next != null &&
+          (!_sameDay(e.at, next.at) ||
+              next.at.difference(e.at).inMinutes >= 60);
+      final first = stamp || prev.from != e.from || !joins(prev.at, e.at);
+      final last =
+          next == null ||
+          nextStamp ||
+          next.from != e.from ||
+          !joins(e.at, next.at) ||
+          next.m?.reply != null ||
+          next.p?.reply != null;
+      if (stamp) rows.add(_TimeLabel(at: e.at, day: _day(e.at)));
+      final m = e.m;
+      final mine = e.from == _me && m?.bot != true;
+      final key = m == null
+          ? null
+          : _rowKeys.putIfAbsent(m.id, () => GlobalKey());
+      final reply = m?.reply ?? e.p?.reply;
+      final row = _MessageRow(
+        key: key ?? e.p!.key,
+        mine: mine,
+        bot: m?.bot ?? false,
+        first: first,
+        last: last,
+        name: m?.name ?? '',
+        showName: (_group || m?.bot == true) && !mine && first,
+        showAvatar: (_group || m?.bot == true) && !mine,
+        text: m?.text ?? e.p?.text ?? '',
+        image: m?.image,
+        localBytes: e.p?.bytes,
+        localAspect: e.p == null || e.p!.width == 0
+            ? null
+            : (e.p!.width / e.p!.height).clamp(0.4, 2.5),
+        headers: _headers,
+        reply: reply,
+        replyMine: reply != null && reply.from == _me,
+        onReplyTap: reply == null ? null : () => _jumpTo(reply.id),
+        flash: m != null && _flash == m.id,
+        status: e.p != null
+            ? (e.p!.failed ? tr('Ikke leveret') : tr('Sender …'))
+            : (i == lastMine ? tr('Leveret') : null),
+        failed: e.p?.failed ?? false,
+        onTap: e.p?.failed == true
+            ? () => _deliver(e.p!)
+            : m?.image != null
+            ? () => _openImage(m!.image!)
+            : null,
+        onLongPress: m == null
+            ? null
+            : (rect, preview) => _options(m, rect, preview),
+      );
       rows.add(
-        _MessageRow(
-          key: e.p?.key ?? ValueKey('m${e.m!.id}'),
-          mine: mine,
-          first: first,
-          last: last,
-          name: e.m?.name ?? '',
-          showName: _group && !mine && first,
-          showAvatar: _group && !mine,
-          text: e.m?.text ?? e.p?.text ?? '',
-          image: e.m?.image,
-          localBytes: e.p?.bytes,
-          localAspect: e.p == null || e.p!.width == 0
-              ? null
-              : (e.p!.width / e.p!.height).clamp(0.4, 2.5),
-          headers: _headers,
-          status: e.p == null
-              ? (last ? _clock(e.at) : null)
-              : e.p!.failed
-              ? tr('Ikke sendt – tryk for at prøve igen')
-              : tr('Sender …'),
-          failed: e.p?.failed ?? false,
-          onTap: e.p?.failed == true
-              ? () => _deliver(e.p!)
-              : e.m?.image != null
-              ? () => _openImage(e.m!.image!)
-              : null,
-          onLongPress: e.m == null ? null : () => _options(e.m!),
-        ),
+        m == null || m.bot
+            ? row
+            : _SwipeToReply(
+                key: ValueKey('s${m.id}'),
+                onReply: () => _reply(m),
+                child: row,
+              ),
       );
     }
 
@@ -430,77 +526,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
-    return Scaffold(
-      backgroundColor: Kort.paper,
-      appBar: AppBar(
-        backgroundColor: Kort.paper,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: Navigator.of(context).canPop() ? 0 : 16,
-        title: Row(
-          children: [
-            ChatAvatar(name: widget.title, size: 38),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: Kort.ink,
-                    ),
-                  ),
-                  Text(
-                    typing.isNotEmpty
-                        ? tr('skriver …')
-                        : tr('Kun I kan se chatten'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: Kort.inkSoft),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: Kort.ink.withValues(alpha: 0.08)),
-        ),
+    final canPop = Navigator.of(context).canPop();
+    return Theme(
+      data: Theme.of(context).copyWith(
+        textTheme: Theme.of(context).textTheme.apply(fontFamily: iosFont),
       ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: rows.isEmpty
-                  ? _Empty(error: _error, title: widget.title)
-                  : Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        // Udfoldet Duo: chatten bliver ikke en bred stribe.
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: ListView(
-                          reverse: true,
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                          children: rows.reversed.toList(),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: iosFont),
+        child: Scaffold(
+          backgroundColor: Colors.white,
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(92),
+            child: _Header(
+              title: widget.title,
+              typing: typing.isNotEmpty,
+              canPop: canPop,
+            ),
+          ),
+          body: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Expanded(
+                  child: rows.isEmpty
+                      ? _Empty(error: _error, title: widget.title)
+                      : Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            // Udfoldet Duo: chatten bliver ikke en bred stribe.
+                            constraints: const BoxConstraints(maxWidth: 720),
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: rows,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                ),
+                _Composer(
+                  controller: _text,
+                  focus: _focus,
+                  onSend: _sendText,
+                  onAttach: _attach,
+                  replyTo: _replyTo,
+                  replyMine: _replyTo?.from == _me,
+                  onCancelReply: () => setState(() => _replyTo = null),
+                ),
+              ],
             ),
-            _Composer(
-              controller: _text,
-              focus: _focus,
-              onSend: _sendText,
-              onPhoto: () => _pickImage(ImageSource.gallery),
-              onCamera: () => _pickImage(ImageSource.camera),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -509,13 +586,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static bool _sameDay(DateTime a, DateTime b) {
     final x = a.toLocal(), y = b.toLocal();
     return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-
-  static String _two(int n) => n.toString().padLeft(2, '0');
-
-  static String _clock(DateTime t) {
-    final l = t.toLocal();
-    return '${_two(l.hour)}.${_two(l.minute)}';
   }
 
   String _day(DateTime t) {
@@ -529,6 +599,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (diff < 7) return weekdayName(l.weekday);
     return '${l.day}. ${monthName(l.month)}${l.year == now.year ? '' : ' ${l.year}'}';
   }
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String _clock(DateTime t) {
+  final l = t.toLocal();
+  return '${_two(l.hour)}.${_two(l.minute)}';
+}
+
+/// Systemskriften på iPhone (SF), så chatten ligner Beskeder.
+const iosFont = 'CupertinoSystemText';
+
+/// Farverne fra Beskeder.
+class IMsg {
+  static const blue = Color(0xFF0A84FF);
+  static const grey = Color(0xFFE9E9EB);
+  static const text = Color(0xFF000000);
+  static const meta = Color(0xFF8E8E93);
+  static const line = Color(0xFFC6C6C8);
+  static const field = Color(0xFFF2F2F7);
+  static const red = Color(0xFFFF3B30);
 }
 
 /// Ugedagens navn.
@@ -584,37 +675,42 @@ bool emojiOnly(String text) {
 
 // -------------------------------------------------------------- byggeklodser
 
-/// En rund cirkel med forbogstavet, i en farve der følger navnet.
+/// En rund cirkel med forbogstavet (grå som kontakter i Beskeder).
 class ChatAvatar extends StatelessWidget {
   const ChatAvatar({super.key, required this.name, this.size = 30});
   final String name;
   final double size;
 
-  static const _colors = [
-    Kort.ink,
-    Kort.pin,
-    Color(0xFF3F7D5C),
-    Color(0xFF8A5A2B),
-    Color(0xFF4F6FA8),
-    Color(0xFF8B4C7A),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final t = name.trim();
-    final c = _colors[t.codeUnits.fold(0, (a, b) => a + b) % _colors.length];
+    final parts = t.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final initials = parts.isEmpty
+        ? '?'
+        : parts.length == 1
+        ? parts.first.characters.first.toUpperCase()
+        : (parts.first.characters.first + parts.last.characters.first)
+              .toUpperCase();
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFA5ABB8), Color(0xFF858994)],
+          ),
+        ),
         child: Text(
-          t.isEmpty ? '?' : t.characters.first.toUpperCase(),
+          initials,
           style: TextStyle(
+            fontFamily: iosFont,
             color: Colors.white,
-            fontWeight: FontWeight.w800,
-            fontSize: size * 0.45,
+            fontWeight: FontWeight.w600,
+            fontSize: size * (initials.length > 1 ? 0.4 : 0.46),
             height: 1,
           ),
         ),
@@ -623,97 +719,114 @@ class ChatAvatar extends StatelessWidget {
   }
 }
 
-/// Plonk siger noget i chatten – fx når nogen har skrevet grimt.
-class _PlonkRow extends StatelessWidget {
-  const _PlonkRow({super.key, required this.text});
-  final String text;
+/// Toppen: tilbage-pil, billede og navn i midten (som i Beskeder).
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.title,
+    required this.typing,
+    required this.canPop,
+  });
+  final String title;
+  final bool typing;
+  final bool canPop;
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width.clamp(0, 720).toDouble();
-    return Semantics(
-      label: tr('Plonk siger: {text}', {'text': text}),
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width * 0.86),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                const Mascot(size: 44, holdingPin: false),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4D6),
-                      border: Border.all(color: Kort.ink, width: 1.5),
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(18),
-                        topRight: Radius.circular(18),
-                        bottomRight: Radius.circular(18),
-                        bottomLeft: Radius.circular(4),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    final top = MediaQuery.paddingOf(context).top;
+    return Container(
+      padding: EdgeInsets.only(top: top),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF9F9F9),
+        border: Border(bottom: BorderSide(color: IMsg.line, width: 0.5)),
+      ),
+      child: SizedBox(
+        height: 92,
+        child: Stack(
+          children: [
+            if (canPop)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: tr('Tilbage'),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: IMsg.blue,
+                    size: 24,
+                  ),
+                ),
+              ),
+            Center(
+              child: Semantics(
+                header: true,
+                label: typing ? tr('{name} skriver …', {'name': title}) : title,
+                excludeSemantics: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ChatAvatar(name: title, size: 52),
+                    const SizedBox(height: 5),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Plonk',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: Kort.pin,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * 0.6,
+                          ),
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: iosFont,
+                              fontSize: 12,
+                              color: IMsg.text,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          text,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 1.3,
-                            color: Kort.ink,
-                          ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 14,
+                          color: IMsg.meta,
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _DayLabel extends StatelessWidget {
-  const _DayLabel(this.text);
-  final String text;
+/// "I dag 14.47" i midten, når der er gået et stykke tid.
+class _TimeLabel extends StatelessWidget {
+  const _TimeLabel({required this.at, required this.day});
+  final DateTime at;
+  final String day;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: Kort.ink.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Kort.inkSoft,
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: day,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-          ),
+            TextSpan(text: ' ${_clock(at)}'),
+          ],
+        ),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: iosFont,
+          fontSize: 11,
+          color: IMsg.meta,
         ),
       ),
     );
@@ -735,28 +848,30 @@ class _Empty extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Mascot(size: 110),
+              const Mascot(size: 96),
               const SizedBox(height: 16),
               Text(
                 error ?? tr('Sig hej til {name}', {'name': title}),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Kort.ink,
+                  fontFamily: iosFont,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  color: IMsg.text,
                 ),
               ),
               if (error == null) ...[
                 const SizedBox(height: 8),
                 Text(
                   tr(
-                    'Chatten følger med fra spil til spil, og kun I kan se den. Send en besked eller et billede. Tryk længe på en besked for at anmelde den eller blokere afsenderen.',
+                    'Kun I kan se chatten, og den følger med fra spil til spil. Stryg en besked til højre for at svare på den. Tryk længe for flere muligheder.',
                   ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
+                    fontFamily: iosFont,
                     fontSize: 15,
-                    height: 1.4,
-                    color: Kort.inkSoft,
+                    height: 1.35,
+                    color: IMsg.meta,
                   ),
                 ),
               ],
@@ -766,6 +881,180 @@ class _Empty extends StatelessWidget {
       ),
     );
   }
+}
+
+/// En taleboble med hale nederst mod afsenderens side.
+class _BubblePainter extends CustomPainter {
+  _BubblePainter({required this.color, required this.mine, required this.tail});
+  final Color color;
+  final bool mine;
+  final bool tail;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final paint = Paint()..color = color;
+    final r = (h / 2).clamp(0, 18).toDouble();
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(r)),
+      paint,
+    );
+    if (!tail) return;
+    // Halen: en lille bue, der stikker ud forneden.
+    final p = Path();
+    if (mine) {
+      p
+        ..moveTo(w - 8, h - 16)
+        ..cubicTo(w - 7, h - 5, w - 3, h - 1, w + 5, h)
+        ..cubicTo(w - 3, h + 1.5, w - 11, h - 1, w - 16, h - 5)
+        ..close();
+    } else {
+      p
+        ..moveTo(8, h - 16)
+        ..cubicTo(7, h - 5, 3, h - 1, -5, h)
+        ..cubicTo(3, h + 1.5, 11, h - 1, 16, h - 5)
+        ..close();
+    }
+    canvas.drawPath(p, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BubblePainter old) =>
+      old.color != color || old.mine != mine || old.tail != tail;
+}
+
+/// Teksten i en boble (bruges også til forhåndsvisningen i menuen).
+Widget _bubbleText(String text, bool mine, bool tail, {double maxWidth = 280}) {
+  return CustomPaint(
+    painter: _BubblePainter(
+      color: mine ? IMsg.blue : IMsg.grey,
+      mine: mine,
+      tail: tail,
+    ),
+    child: Container(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      padding: const EdgeInsets.fromLTRB(13, 7, 13, 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: iosFont,
+          color: mine ? Colors.white : IMsg.text,
+          fontSize: 17,
+          height: 1.25,
+          letterSpacing: -0.2,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Den besked, der svares på: en lille, blegere boble over svaret, med en
+/// tynd streg ned til svaret.
+class _QuotedBubble extends StatelessWidget {
+  const _QuotedBubble({
+    required this.reply,
+    required this.quotedMine,
+    required this.alignRight,
+    required this.maxWidth,
+    this.onTap,
+  });
+  final ChatReply reply;
+  final bool quotedMine;
+  final bool alignRight;
+  final double maxWidth;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = reply.image
+        ? tr('Billede')
+        : (reply.text.isEmpty ? '…' : reply.text);
+    final quote = Container(
+      constraints: BoxConstraints(maxWidth: maxWidth * 0.85),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: (quotedMine ? IMsg.blue : IMsg.meta).withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (reply.image) ...[
+            const Icon(Icons.photo_outlined, size: 16, color: IMsg.meta),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: iosFont,
+                fontSize: 15,
+                height: 1.2,
+                color: IMsg.meta,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final line = SizedBox(
+      width: 14,
+      child: CustomPaint(painter: _ThreadLine(right: alignRight)),
+    );
+    return Semantics(
+      button: onTap != null,
+      label: tr('Svar på {name}: {text}', {'name': reply.name, 'text': text}),
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: alignRight
+                ? [Flexible(child: quote), line]
+                : [line, Flexible(child: quote)],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Den tynde, buede streg fra citatet ned til svaret.
+class _ThreadLine extends CustomPainter {
+  _ThreadLine({required this.right});
+  final bool right;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = IMsg.line
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final y = size.height / 2;
+    final p = Path();
+    if (right) {
+      p
+        ..moveTo(0, y)
+        ..quadraticBezierTo(size.width - 4, y, size.width - 4, y + 8)
+        ..lineTo(size.width - 4, size.height + 4);
+    } else {
+      p
+        ..moveTo(size.width, y)
+        ..quadraticBezierTo(4, y, 4, y + 8)
+        ..lineTo(4, size.height + 4);
+    }
+    canvas.drawPath(p, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ThreadLine old) => old.right != right;
 }
 
 /// Én besked: boble, billede eller store emoji – grupperet med naboerne.
@@ -780,9 +1069,14 @@ class _MessageRow extends StatelessWidget {
     required this.showAvatar,
     required this.text,
     required this.headers,
+    this.bot = false,
     this.image,
     this.localBytes,
     this.localAspect,
+    this.reply,
+    this.replyMine = false,
+    this.onReplyTap,
+    this.flash = false,
     this.status,
     this.failed = false,
     this.onTap,
@@ -790,6 +1084,7 @@ class _MessageRow extends StatelessWidget {
   });
 
   final bool mine;
+  final bool bot;
   final bool first;
   final bool last;
   final String name;
@@ -800,35 +1095,30 @@ class _MessageRow extends StatelessWidget {
   final Uint8List? localBytes;
   final double? localAspect;
   final Map<String, String> headers;
+  final ChatReply? reply;
+  final bool replyMine;
+  final VoidCallback? onReplyTap;
+  final bool flash;
   final String? status;
   final bool failed;
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
+  final void Function(Rect rect, Widget preview)? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width.clamp(0, 720).toDouble();
-    final maxBubble = width * 0.74;
-    const big = Radius.circular(20);
-    const small = Radius.circular(6);
-    // Hjørnet mod afsenderens side er spidst, hvor beskederne hænger sammen.
-    final radius = BorderRadius.only(
-      topLeft: !mine && !first ? small : big,
-      bottomLeft: !mine && !last ? small : big,
-      topRight: mine && !first ? small : big,
-      bottomRight: mine && !last ? small : big,
-    );
+    final maxBubble = width * 0.72;
     final isImage = image != null || localBytes != null;
     final emoji = !isImage && emojiOnly(text);
 
     Widget content;
     if (isImage) {
       content = ClipRRect(
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(18),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: maxBubble.clamp(0, 300),
-            maxHeight: 360,
+            maxWidth: maxBubble.clamp(0, 260),
+            maxHeight: 340,
           ),
           child: AspectRatio(
             aspectRatio: localAspect ?? image?.aspect ?? 4 / 3,
@@ -842,8 +1132,8 @@ class _MessageRow extends StatelessWidget {
                           color: Colors.black26,
                           alignment: Alignment.center,
                           child: const SizedBox(
-                            width: 28,
-                            height: 28,
+                            width: 26,
+                            height: 26,
                             child: CircularProgressIndicator(
                               strokeWidth: 3,
                               color: Colors.white,
@@ -857,15 +1147,14 @@ class _MessageRow extends StatelessWidget {
                     headers: headers,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
-                    loadingBuilder: (_, child, progress) => progress == null
-                        ? child
-                        : Container(color: Kort.land.withValues(alpha: 0.6)),
+                    loadingBuilder: (_, child, progress) =>
+                        progress == null ? child : Container(color: IMsg.grey),
                     errorBuilder: (_, _, _) => Container(
-                      color: Kort.land.withValues(alpha: 0.6),
+                      color: IMsg.grey,
                       alignment: Alignment.center,
                       child: const Icon(
                         Icons.broken_image_outlined,
-                        color: Kort.inkSoft,
+                        color: IMsg.meta,
                       ),
                     ),
                   ),
@@ -875,37 +1164,18 @@ class _MessageRow extends StatelessWidget {
     } else if (emoji) {
       content = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Text(text, style: const TextStyle(fontSize: 44, height: 1.15)),
+        child: Text(text, style: const TextStyle(fontSize: 46, height: 1.15)),
       );
     } else {
-      content = Container(
-        constraints: BoxConstraints(maxWidth: maxBubble),
-        padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-        decoration: BoxDecoration(
-          color: mine ? Kort.ink : Colors.white,
-          borderRadius: radius,
-          border: mine
-              ? null
-              : Border.all(color: Kort.ink.withValues(alpha: 0.08)),
-          boxShadow: mine
-              ? null
-              : [
-                  BoxShadow(
-                    color: Kort.ink.withValues(alpha: 0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: mine ? Colors.white : Kort.ink,
-            fontSize: 17,
-            height: 1.35,
-          ),
-        ),
-      );
+      content = _bubbleText(text, mine, last, maxWidth: maxBubble);
+    }
+
+    final bubbleKey = GlobalKey();
+    void longPress() {
+      final box = bubbleKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || onLongPress == null) return;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      onLongPress!(rect, content);
     }
 
     final bubble = Opacity(
@@ -920,19 +1190,24 @@ class _MessageRow extends StatelessWidget {
                   : tr('{name}: {text}', {'name': name, 'text': text})),
         button: onTap != null,
         excludeSemantics: true,
-        onLongPressHint: onLongPress == null
-            ? null
-            : (mine ? tr('Kopiér') : tr('Anmeld eller bloker')),
+        onLongPressHint: onLongPress == null ? null : tr('Flere muligheder'),
         child: GestureDetector(
           onTap: onTap,
-          onLongPress: onLongPress,
-          child: content,
+          onLongPress: onLongPress == null ? null : longPress,
+          child: AnimatedScale(
+            scale: flash ? 1.06 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            child: KeyedSubtree(key: bubbleKey, child: content),
+          ),
         ),
       ),
     );
 
+    // Plads til halen ude i siden.
+    final sidePad = EdgeInsets.only(left: mine ? 0 : 6, right: mine ? 6 : 0);
     return Padding(
-      padding: EdgeInsets.only(top: first ? 10 : 2),
+      padding: EdgeInsets.only(top: first ? 8 : 2),
       child: Column(
         crossAxisAlignment: mine
             ? CrossAxisAlignment.end
@@ -940,14 +1215,29 @@ class _MessageRow extends StatelessWidget {
         children: [
           if (showName)
             Padding(
-              padding: const EdgeInsets.only(left: 52, bottom: 3),
+              padding: EdgeInsets.only(left: showAvatar ? 52 : 18, bottom: 2),
               child: Text(
                 name,
                 style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Kort.inkSoft,
+                  fontFamily: iosFont,
+                  fontSize: 11,
+                  color: IMsg.meta,
                 ),
+              ),
+            ),
+          if (reply != null)
+            Padding(
+              padding: EdgeInsets.only(
+                left: mine ? 0 : (showAvatar ? 36 : 0),
+                right: mine ? 6 : 0,
+                bottom: 2,
+              ),
+              child: _QuotedBubble(
+                reply: reply!,
+                quotedMine: replyMine,
+                alignRight: mine,
+                maxWidth: maxBubble,
+                onTap: onReplyTap,
               ),
             ),
           Row(
@@ -958,28 +1248,40 @@ class _MessageRow extends StatelessWidget {
             children: [
               if (showAvatar) ...[
                 SizedBox(
-                  width: 34,
-                  child: last ? ChatAvatar(name: name) : null,
+                  width: 30,
+                  child: last
+                      ? (bot
+                            ? const Mascot(size: 30, holdingPin: false)
+                            : ChatAvatar(name: name))
+                      : null,
                 ),
                 const SizedBox(width: 6),
               ],
-              Flexible(child: bubble),
+              Flexible(
+                child: Padding(padding: sidePad, child: bubble),
+              ),
             ],
           ),
           if (status != null)
             Padding(
-              padding: EdgeInsets.only(
-                top: 4,
-                left: showAvatar ? 46 : 6,
-                right: 6,
-              ),
-              child: Text(
-                status!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: failed ? Kort.pin : Kort.inkSoft,
-                  fontWeight: failed ? FontWeight.w700 : FontWeight.w400,
-                ),
+              padding: const EdgeInsets.only(top: 3, right: 8, left: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    status!,
+                    style: TextStyle(
+                      fontFamily: iosFont,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: failed ? IMsg.red : IMsg.meta,
+                    ),
+                  ),
+                  if (failed) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.error_rounded, size: 16, color: IMsg.red),
+                  ],
+                ],
               ),
             ),
         ],
@@ -988,7 +1290,201 @@ class _MessageRow extends StatelessWidget {
   }
 }
 
-/// "Maja skriver …": tre prikker i en boble.
+/// Stryg en besked til højre for at svare på den (som i Beskeder).
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({super.key, required this.child, required this.onReply});
+  final Widget child;
+  final VoidCallback onReply;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply>
+    with SingleTickerProviderStateMixin {
+  static const _trigger = 56.0;
+  late final AnimationController _back = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  )..addListener(() => setState(() => _dx = _from * (1 - _back.value)));
+  double _dx = 0, _from = 0;
+  bool _armed = false;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (_dx / _trigger).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: (d) {
+        _back.stop();
+        // Det bliver tungere, jo længere man trækker.
+        final next = (_dx + d.delta.dx * (_dx > _trigger ? 0.3 : 0.8)).clamp(
+          0.0,
+          96.0,
+        );
+        setState(() => _dx = next);
+        if (!_armed && _dx >= _trigger) {
+          _armed = true;
+          HapticFeedback.selectionClick();
+        } else if (_armed && _dx < _trigger) {
+          _armed = false;
+        }
+      },
+      onHorizontalDragEnd: (_) {
+        if (_armed) widget.onReply();
+        _armed = false;
+        _from = _dx;
+        _back.forward(from: 0);
+      },
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dx > 0)
+            Positioned(
+              left: 4,
+              child: Opacity(
+                opacity: progress,
+                child: Transform.scale(
+                  scale: 0.6 + 0.4 * progress,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: IMsg.grey,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.reply_rounded,
+                      size: 18,
+                      color: IMsg.meta,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(offset: Offset(_dx, 0), child: widget.child),
+        ],
+      ),
+    );
+  }
+}
+
+/// Menuen ved tryk længe: baggrunden sløres, beskeden står frem, og
+/// valgene står lige under (eller over, hvis der ikke er plads).
+class _MessageMenu extends StatelessWidget {
+  const _MessageMenu({
+    required this.rect,
+    required this.preview,
+    required this.mine,
+    required this.items,
+  });
+  final Rect rect;
+  final Widget preview;
+  final bool mine;
+  final List<({String id, String label, IconData icon, bool red})> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final pad = MediaQuery.paddingOf(context);
+    final menuHeight = items.length * 46.0;
+    // Er der ikke plads under beskeden, flyttes den op.
+    final maxTop = size.height - pad.bottom - menuHeight - 24 - rect.height;
+    final top = rect.top.clamp(
+      pad.top + 12,
+      maxTop.clamp(pad.top + 12, size.height),
+    );
+    const menuWidth = 230.0;
+    final left = mine
+        ? (rect.right - menuWidth).clamp(12.0, size.width - menuWidth - 12)
+        : rect.left.clamp(12.0, size.width - menuWidth - 12);
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: iosFont),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: Container(color: Colors.white.withValues(alpha: 0.55)),
+              ),
+            ),
+          ),
+          Positioned(
+            left: rect.left,
+            top: top,
+            width: rect.width,
+            child: IgnorePointer(child: preview),
+          ),
+          Positioned(
+            left: left.toDouble(),
+            top: top + rect.height + 8,
+            width: menuWidth,
+            child: Material(
+              color: const Color(0xF2F2F2F2),
+              borderRadius: BorderRadius.circular(13),
+              clipBehavior: Clip.antiAlias,
+              elevation: 12,
+              shadowColor: Colors.black26,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, it) in items.indexed) ...[
+                    if (i > 0)
+                      const Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        color: IMsg.line,
+                      ),
+                    InkWell(
+                      onTap: () => Navigator.of(context).pop(it.id),
+                      child: SizedBox(
+                        height: 45.5,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  it.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: iosFont,
+                                    fontSize: 17,
+                                    color: it.red ? IMsg.red : IMsg.text,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                it.icon,
+                                size: 20,
+                                color: it.red ? IMsg.red : IMsg.text,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Maja skriver …": tre prikker i en grå boble.
 class _TypingRow extends StatelessWidget {
   const _TypingRow({super.key, required this.names, required this.avatar});
   final List<String> names;
@@ -1005,30 +1501,26 @@ class _TypingRow extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.only(top: 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (avatar) ...[
               ChatAvatar(name: names.first),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
             ],
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Kort.ink.withValues(alpha: 0.08)),
-              ),
-              child: const _Dots(),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: Kort.inkSoft),
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: CustomPaint(
+                painter: _BubblePainter(
+                  color: IMsg.grey,
+                  mine: false,
+                  tail: true,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  child: _Dots(),
+                ),
               ),
             ),
           ],
@@ -1084,7 +1576,7 @@ class _DotsState extends State<_Dots> with SingleTickerProviderStateMixin {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: Kort.inkSoft.withValues(
+                  color: IMsg.meta.withValues(
                     alpha: 0.45 + 0.55 * _bounce((_c.value - i * 0.16) % 1),
                   ),
                   shape: BoxShape.circle,
@@ -1105,122 +1597,257 @@ class _DotsState extends State<_Dots> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Skrivefeltet: billede, kamera og en rund send-knap, når der er tekst.
+/// Skrivefeltet: plus-knap til billeder, et rundt felt og en blå send-pil.
+/// Svarer man på en besked, står den over feltet.
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
     required this.focus,
     required this.onSend,
-    required this.onPhoto,
-    required this.onCamera,
+    required this.onAttach,
+    required this.replyTo,
+    required this.replyMine,
+    required this.onCancelReply,
   });
   final TextEditingController controller;
   final FocusNode focus;
   final VoidCallback onSend;
-  final VoidCallback onPhoto;
-  final VoidCallback onCamera;
+  final VoidCallback onAttach;
+  final ChatMessage? replyTo;
+  final bool replyMine;
+  final VoidCallback onCancelReply;
 
   @override
   Widget build(BuildContext context) {
+    final r = replyTo;
     return Container(
-      decoration: BoxDecoration(
-        color: Kort.paper,
-        border: Border(
-          top: BorderSide(color: Kort.ink.withValues(alpha: 0.08)),
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(8, 6, 10, 8),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                tooltip: tr('Vælg et billede'),
-                onPressed: onPhoto,
-                icon: const Icon(Icons.photo_outlined, color: Kort.ink),
-              ),
-              IconButton(
-                tooltip: tr('Tag et billede'),
-                onPressed: onCamera,
-                icon: const Icon(Icons.photo_camera_outlined, color: Kort.ink),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 46),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Kort.ink.withValues(alpha: 0.14)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focus,
-                          maxLength: 280,
-                          minLines: 1,
-                          maxLines: 5,
-                          textCapitalization: TextCapitalization.sentences,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => onSend(),
-                          style: const TextStyle(fontSize: 17, color: Kort.ink),
-                          decoration: InputDecoration(
-                            hintText: tr('Skriv en besked'),
-                            counterText: '',
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.fromLTRB(
-                              16,
-                              12,
-                              8,
-                              12,
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: r == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(50, 0, 0, 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 3,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: replyMine ? IMsg.blue : IMsg.meta,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    replyMine
+                                        ? tr('Svar til dig selv')
+                                        : tr('Svar til {name}', {
+                                            'name': r.name,
+                                          }),
+                                    style: const TextStyle(
+                                      fontFamily: iosFont,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: IMsg.text,
+                                    ),
+                                  ),
+                                  Text(
+                                    r.image != null ? tr('Billede') : r.text,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: iosFont,
+                                      fontSize: 13,
+                                      color: IMsg.meta,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: tr('Svar ikke'),
+                              onPressed: onCancelReply,
+                              icon: const Icon(
+                                Icons.cancel_rounded,
+                                color: IMsg.meta,
+                                size: 22,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller,
-                        builder: (context, v, _) {
-                          final ready = v.text.trim().isNotEmpty;
-                          return Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: AnimatedScale(
-                              scale: ready ? 1 : 0.6,
-                              duration: const Duration(milliseconds: 160),
-                              child: AnimatedOpacity(
-                                opacity: ready ? 1 : 0,
-                                duration: const Duration(milliseconds: 160),
-                                child: IconButton.filled(
-                                  tooltip: tr('Send'),
-                                  onPressed: ready ? onSend : null,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Kort.pin,
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size(38, 38),
-                                    fixedSize: const Size(38, 38),
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.arrow_upward_rounded,
-                                    size: 22,
-                                  ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: IconButton(
+                      tooltip: tr('Vælg et billede'),
+                      onPressed: onAttach,
+                      style: IconButton.styleFrom(
+                        backgroundColor: IMsg.field,
+                        foregroundColor: IMsg.meta,
+                        minimumSize: const Size(34, 34),
+                        fixedSize: const Size(34, 34),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 24),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: IMsg.line),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: controller,
+                              focusNode: focus,
+                              maxLength: 280,
+                              minLines: 1,
+                              maxLines: 5,
+                              textCapitalization: TextCapitalization.sentences,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => onSend(),
+                              cursorColor: IMsg.blue,
+                              style: const TextStyle(
+                                fontFamily: iosFont,
+                                fontSize: 17,
+                                color: IMsg.text,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: tr('Besked'),
+                                hintStyle: const TextStyle(
+                                  fontFamily: iosFont,
+                                  fontSize: 17,
+                                  color: Color(0xFFB0B0B5),
+                                ),
+                                counterText: '',
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  8,
+                                  6,
+                                  8,
                                 ),
                               ),
                             ),
-                          );
-                        },
+                          ),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: controller,
+                            builder: (context, v, _) {
+                              final ready = v.text.trim().isNotEmpty;
+                              return Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: AnimatedScale(
+                                  scale: ready ? 1 : 0.5,
+                                  duration: const Duration(milliseconds: 150),
+                                  child: AnimatedOpacity(
+                                    opacity: ready ? 1 : 0,
+                                    duration: const Duration(milliseconds: 150),
+                                    child: IconButton.filled(
+                                      tooltip: tr('Send'),
+                                      onPressed: ready ? onSend : null,
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: IMsg.blue,
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(28, 28),
+                                        fixedSize: const Size(28, 28),
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.arrow_upward_rounded,
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Valget mellem fotos og kamera (som plus-knappen i Beskeder).
+class _AttachSheet extends StatelessWidget {
+  const _AttachSheet({required this.onPick});
+  final void Function(ImageSource source) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(IconData icon, Color color, String label, ImageSource s) =>
+        ListTile(
+          leading: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white, size: 19),
+          ),
+          title: Text(
+            label,
+            style: const TextStyle(fontFamily: iosFont, fontSize: 17),
+          ),
+          onTap: () => onPick(s),
+        );
+    return SafeArea(
+      minimum: const EdgeInsets.all(8),
+      child: Material(
+        color: const Color(0xFFF9F9F9),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              item(
+                Icons.photo_library_rounded,
+                const Color(0xFF34C759),
+                tr('Fotos'),
+                ImageSource.gallery,
+              ),
+              item(
+                Icons.photo_camera_rounded,
+                const Color(0xFF8E8E93),
+                tr('Kamera'),
+                ImageSource.camera,
               ),
             ],
           ),

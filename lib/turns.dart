@@ -430,11 +430,19 @@ class TurnApi {
     }
   }
 
-  static Future<TurnState> chat(TurnRef ref, String text) async {
+  static Future<TurnState> chat(
+    TurnRef ref,
+    String text, {
+    int? replyTo,
+  }) async {
     final r = await http
         .post(
           _u('/api/turns/${ref.code}/chat'),
-          body: jsonEncode({'token': ref.token, 'text': text}),
+          body: jsonEncode({
+            'token': ref.token,
+            'text': text,
+            'replyTo': ?replyTo,
+          }),
         )
         .timeout(const Duration(seconds: 15));
     return TurnState.fromJson(_decode(r));

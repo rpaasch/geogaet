@@ -16,6 +16,7 @@ class ChatMessage {
     this.at, {
     this.image,
     this.bot = false,
+    this.reply,
   });
   final int id;
   final String from;
@@ -29,6 +30,9 @@ class ChatMessage {
   /// Skrevet af Plonk, ikke af en spiller.
   final bool bot;
 
+  /// Beskeden, der svares på (ellers null).
+  final ChatReply? reply;
+
   static ChatMessage? fromJson(Map<String, dynamic> j) {
     final id = j['id'], from = j['from'], text = j['text'];
     if (id is! num || from is! String || text is! String) return null;
@@ -40,6 +44,7 @@ class ChatMessage {
       DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
       image: ChatImage.fromJson(j['image']),
       bot: j['bot'] == true,
+      reply: ChatReply.fromJson(j['reply']),
     );
   }
 
@@ -48,6 +53,36 @@ class ChatMessage {
       .map(ChatMessage.fromJson)
       .whereType<ChatMessage>()
       .toList();
+}
+
+/// Den besked, der svares på: hvem og hvad (kort).
+class ChatReply {
+  const ChatReply(
+    this.id,
+    this.from,
+    this.name,
+    this.text, {
+    this.image = false,
+  });
+  final int id;
+  final String from;
+  final String name;
+  final String text;
+  final bool image;
+
+  factory ChatReply.of(ChatMessage m) =>
+      ChatReply(m.id, m.from, m.name, m.text, image: m.image != null);
+
+  static ChatReply? fromJson(Object? j) {
+    if (j is! Map || j['id'] is! num || j['from'] is! String) return null;
+    return ChatReply(
+      (j['id'] as num).toInt(),
+      j['from'] as String,
+      (j['name'] as String?) ?? '',
+      (j['text'] as String?) ?? '',
+      image: j['image'] == true,
+    );
+  }
 }
 
 /// Et billede i chatten: id'et på serveren og målene (0, hvis ukendt).
@@ -186,8 +221,11 @@ class ChatApi {
   static Future<List<ChatMessage>> read(List<String> withUids) async =>
       ChatMessage.listFrom((await _post('/api/chats', withUids))['messages']);
 
-  static Future<void> send(List<String> withUids, String text) =>
-      _post('/api/chats/send', withUids, {'text': text});
+  static Future<void> send(
+    List<String> withUids,
+    String text, {
+    int? replyTo,
+  }) => _post('/api/chats/send', withUids, {'text': text, 'replyTo': ?replyTo});
 
   /// Login til billederne: står i headers, ikke i adressen.
   static Future<Map<String, String>> imageHeaders(List<String> withUids) async {
