@@ -1925,21 +1925,20 @@ function spelledAcross(messages: { id: number; from: string; text: string; at: n
 
 /// Plonks svar, når nogen skriver grimt.
 const PLONK_QUIPS = [
-  "Iiih-aah! Det ord har jeg spist. Det smagte af gamle sokker. 🫏",
-  "Hov hov! Sådan taler vi ikke i stalden. Sig hellere gulerod. 🥕",
-  "Det ord er sendt på ferie til Lolland. Det kommer ikke hjem igen.",
-  "Pyha! Mine store ører blev helt røde. 🫏",
-  "Jeg byttede det ord for en halmballe. God handel!",
-  "Plonk her. Jeg har gravet det ord ned et sted på Bornholm.",
-  "Skrev du lige 'fantastisk'? Det tror jeg, du gjorde. 🫏",
-  "Iiih-aah! Fine streger over bogstaverne – men et æsel kan stadig læse.",
+  "Nej. Det ord bruger vi ikke her.",
+  "Stop. Skriv ordentligt.",
+  "Det kan du godt lade være med.",
+  "Den slags gider ingen læse. Prøv igen.",
+  "Hold det pænt, eller hold det for dig selv.",
+  "Streger over bogstaverne snyder ingen. Lad være.",
+  "Bandeord bliver til stjerner. Hver gang.",
 ];
 const PLONK_SPELLED = [
-  "Bogstav for bogstav? Jeg er et æsel, ikke et fæ. Iiih-aah! 🫏",
-  "Fint stavet! Jeg samlede bogstaverne op og fodrede dem til en ged.",
-  "Jeg kan godt tælle til fire. Næsten. Det ord er væk! 🫏",
-  "Snedigt! Men jeg har lært at stave i æselskolen. Jeg fik 12 i staldord.",
-  "Iiih-aah! Jeg nåede at æde alle bogstaverne, før de blev til noget.",
+  "Bogstav for bogstav? Den så jeg. Lad være.",
+  "Fanget. At dele ordet op hjælper ikke.",
+  "Godt forsøgt. Det virker ikke. Stop.",
+  "Jeg kan godt stave. Skriv ordentligt.",
+  "Du kan dele det op, så meget du vil. Det bliver stadig til stjerner.",
 ];
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 

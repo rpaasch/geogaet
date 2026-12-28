@@ -109,7 +109,7 @@ void main() {
       'id': 41,
       'from': 'PLONK',
       'name': 'Plonk',
-      'text': 'Pyha! Mine store ører blev helt røde. 🫏',
+      'text': 'Nej. Det ord bruger vi ikke her.',
       'at': at(0, 9, 1),
       'bot': true,
     },
