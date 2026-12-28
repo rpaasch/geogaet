@@ -109,7 +109,7 @@ void main() {
       'id': 41,
       'from': 'PLONK',
       'name': 'Plonk',
-      'text': 'Nej. Det ord bruger vi ikke her.',
+      'text': 'Din mor læser med. Hun er skuffet.',
       'at': at(0, 9, 1),
       'bot': true,
     },

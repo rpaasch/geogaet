@@ -1925,20 +1925,21 @@ function spelledAcross(messages: { id: number; from: string; text: string; at: n
 
 /// Plonks svar, når nogen skriver grimt.
 const PLONK_QUIPS = [
-  "Nej. Det ord bruger vi ikke her.",
-  "Stop. Skriv ordentligt.",
-  "Det kan du godt lade være med.",
-  "Den slags gider ingen læse. Prøv igen.",
-  "Hold det pænt, eller hold det for dig selv.",
-  "Streger over bogstaverne snyder ingen. Lad være.",
-  "Bandeord bliver til stjerner. Hver gang.",
+  "Wow. Et helt sprog at vælge imellem, og så valgte du det der.",
+  "Din mor læser med. Hun er skuffet.",
+  "Det ord er for voksne. Kom igen, når du er blevet det.",
+  "Imponerende, du kan bande. Kan du også finde Danmark på et kort?",
+  "Sådan skriver folk, der er ved at tabe. Bare sig det.",
+  "Streger over bogstaverne? Det mest kreative, du har lavet i dag.",
+  "Bandeord: 1. Hjerneceller: også 1.",
+  "Gem det til køen i Netto. Der passer det bedre ind.",
 ];
 const PLONK_SPELLED = [
-  "Bogstav for bogstav? Den så jeg. Lad være.",
-  "Fanget. At dele ordet op hjælper ikke.",
-  "Godt forsøgt. Det virker ikke. Stop.",
-  "Jeg kan godt stave. Skriv ordentligt.",
-  "Du kan dele det op, så meget du vil. Det bliver stadig til stjerner.",
+  "Fire beskeder på ét bandeord. Det er mere arbejde, end du har lagt i hele spillet.",
+  "Bogstav for bogstav … Er det også sådan, du læser?",
+  "Flot stavet! Første gang i dag, du har ramt rigtigt.",
+  "Så meget besvær for ét grimt ord. Du har vist for meget fritid.",
+  "Snedigt. Næsten lige så snedigt som dine gæt. Altså ikke.",
 ];
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 
