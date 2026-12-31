@@ -106,7 +106,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _load();
     });
     // Live: nye beskeder og "skriver …" med det samme.
-    _live = ChatLive(widget.withUids, onMessage: _load, onTyping: _onTyping)
+    _live = ChatLive(widget.withUids, onMessage: _onLive, onTyping: _onTyping)
       ..start();
     _text.addListener(_onText);
     // Uden live-forbindelse kigger vi selv efter nye beskeder (ellers sjældnere).
@@ -163,13 +163,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// En ny besked fra live-forbindelsen: vis den med det samme, og hent så
+  /// chatten i baggrunden (fx hvis filteret har rettet ældre beskeder).
+  void _onLive(ChatMessage? m) {
+    if (m != null && mounted && !_messages.any((x) => x.id == m.id)) {
+      setState(() {
+        _messages = [..._messages, m]..sort((a, b) => a.id.compareTo(b.id));
+        if (m.from == _me && m.image == null) {
+          final i = _pending.indexWhere(
+            (p) => !p.failed && p.bytes == null && p.text != null,
+          );
+          if (i >= 0) _pending.removeAt(i);
+        }
+      });
+      ChatRead.markRead(_key, m.id);
+    }
+    _load();
+  }
+
   Future<void> _load() async {
     if (_me == null) return;
     try {
       final list = await ChatApi.read(widget.withUids);
       if (!mounted) return;
       setState(() {
-        _messages = list;
+        // Er en besked kommet live, mens vi hentede, beholdes den.
+        final top = list.fold(0, (a, m) => m.id > a ? m.id : a);
+        final have = {for (final m in list) m.id};
+        _messages = [
+          ...list,
+          ..._messages.where((m) => m.id > top && !have.contains(m.id)),
+        ];
         _error = null;
       });
       if (list.isNotEmpty) ChatRead.markRead(_key, list.last.id);

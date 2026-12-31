@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../chat.dart';
@@ -5,6 +7,7 @@ import '../dialogs.dart';
 import '../friends.dart';
 import '../l10n.dart';
 import '../mascot.dart';
+import '../me_live.dart';
 import '../theme.dart';
 import 'chat_screen.dart';
 
@@ -26,10 +29,28 @@ class _ChatsScreenState extends State<ChatsScreen> {
   String? _me;
   String? _error;
 
+  StreamSubscription<Map<String, dynamic>>? _live;
+  Timer? _soon;
+
   @override
   void initState() {
     super.initState();
     _load();
+    // En ny besked: listen opdateres med det samme.
+    _live = MeLive.instance.events.listen((e) {
+      if (e['type'] != 'chat' && e['type'] != 'ready') return;
+      _soon?.cancel();
+      _soon = Timer(const Duration(milliseconds: 60), _load);
+    });
+    MeLive.instance.start();
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    _soon?.cancel();
+    MeLive.instance.stop();
+    super.dispose();
   }
 
   Future<void> _load() async {

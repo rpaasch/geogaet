@@ -237,7 +237,7 @@ class _TurnScreenState extends State<TurnScreen> with WidgetsBindingObserver {
       onUpdate: () {
         // Flere beskeder lige efter hinanden giver kun én hentning.
         _soon?.cancel();
-        _soon = Timer(const Duration(milliseconds: 250), () {
+        _soon = Timer(const Duration(milliseconds: 40), () {
           if (mounted && !_busy) _load();
         });
       },

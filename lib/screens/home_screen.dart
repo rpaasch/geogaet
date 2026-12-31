@@ -24,6 +24,7 @@ import '../game_client.dart';
 import '../mascot.dart';
 import '../theme.dart';
 import '../push.dart';
+import '../me_live.dart';
 import '../turns.dart';
 import '../update_check.dart';
 import '../dialogs.dart';
@@ -69,6 +70,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   UpdateInfo? _update;
   StreamSubscription<String>? _pushTaps;
   StreamSubscription<Map<String, dynamic>>? _pushes;
+  StreamSubscription<Map<String, dynamic>>? _liveSub;
+  Timer? _liveSoon;
+  final Set<String> _liveCodes = {};
+  var _liveAll = false;
 
   /// Åbn spillet med [code] (fra en notifikation). Står det ikke på listen
   /// endnu (en ny invitation), hentes listen først.
@@ -122,6 +127,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _checkUpdate();
     _pushTaps = Push.opened.listen(_openCode);
     _pushes = Push.received.listen((_) => _loadTurns());
+    // Live: spil og beskeder opdateres med det samme, ikke først ved en notifikation.
+    _liveSub = MeLive.instance.events.listen(_onLive);
+    MeLive.instance.start();
     // Invitationslinks (plonkadonk.netdot.dk/k/KODE) åbner spillet direkte.
     _links = AppLinks().uriLinkStream.listen((uri) {
       // Login-linket fra mailen.
@@ -172,6 +180,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _links?.cancel();
     _pushTaps?.cancel();
     _pushes?.cancel();
+    _liveSub?.cancel();
+    _liveSoon?.cancel();
+    MeLive.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -179,8 +190,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      MeLive.instance.wake();
       _loadTurns();
       _checkUpdate();
+    } else if (state == AppLifecycleState.paused) {
+      MeLive.instance.sleep();
     }
   }
 
@@ -378,6 +392,61 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     list.sort((a, b) => rank(a).compareTo(rank(b)));
     if (mounted) setState(() => _turns = list);
+    await _refreshAttention();
+  }
+
+  /// En hændelse fra live-forbindelsen. Flere tæt efter hinanden samles.
+  void _onLive(Map<String, dynamic> e) {
+    final type = e['type'];
+    final code = e['code'];
+    if (type == 'ready') {
+      // Forbindelsen er (igen) oppe: noget kan være sket imens.
+      _liveAll = true;
+    } else if (type == 'turn' && code is String) {
+      _liveCodes.add(code);
+    } else if (type != 'chat' && type != 'badge') {
+      return;
+    }
+    _liveSoon?.cancel();
+    _liveSoon = Timer(const Duration(milliseconds: 60), _applyLive);
+  }
+
+  Future<void> _applyLive() async {
+    if (!mounted) return;
+    final all = _liveAll;
+    final codes = {..._liveCodes};
+    _liveAll = false;
+    _liveCodes.clear();
+    // Nye spil (fx en invitation) kræver hele listen.
+    if (all || codes.any((c) => !_turns.any((t) => t.$1.code == c))) {
+      await _loadTurns();
+      return;
+    }
+    if (codes.isNotEmpty) {
+      final updated = await Future.wait(
+        _turns.where((t) => codes.contains(t.$1.code)).map((t) async {
+          try {
+            return (t.$1, await TurnApi.view(t.$1));
+          } catch (_) {
+            return t;
+          }
+        }),
+      );
+      if (!mounted) return;
+      final list = [
+        for (final t in _turns)
+          updated.firstWhere((u) => u.$1.code == t.$1.code, orElse: () => t),
+      ];
+      int rank((TurnRef, TurnState?) t) {
+        final s = t.$2;
+        if (s == null) return 2;
+        if (s.myTurn) return 0;
+        return s.finished ? 3 : 1;
+      }
+
+      list.sort((a, b) => rank(a).compareTo(rank(b)));
+      setState(() => _turns = list);
+    }
     await _refreshAttention();
   }
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'chat.dart';
 import 'config.dart';
 
 /// Live-forbindelse til chatten, mens den er åben på skærmen: nye beskeder
@@ -14,8 +15,9 @@ class ChatLive {
 
   final List<String> withUids;
 
-  /// Der er kommet en ny besked – hent chatten igen.
-  final void Function() onMessage;
+  /// Der er kommet en ny besked. [m] er selve beskeden, hvis serveren sendte
+  /// den med; ellers skal chatten hentes igen.
+  final void Function(ChatMessage? m) onMessage;
 
   /// [from] skriver ([typing]) eller er holdt op.
   final void Function(String from, String name, bool typing) onTyping;
@@ -27,7 +29,7 @@ class ChatLive {
   StreamSubscription<dynamic>? _sub;
   Timer? _ping;
   Timer? _retry;
-  var _wait = const Duration(seconds: 2);
+  var _wait = const Duration(seconds: 1);
   var _stopped = true;
   var _ready = false;
   DateTime? _lastTyping;
@@ -112,13 +114,14 @@ class ChatLive {
       switch (j['type']) {
         case 'ready':
           _ready = true;
-          _wait = const Duration(seconds: 2);
+          _wait = const Duration(seconds: 1);
           // Måske kom der noget, mens forbindelsen var nede.
-          onMessage();
+          onMessage(null);
         case 'message':
           final from = j['from'];
           if (from is String) onTyping(from, '', false);
-          onMessage();
+          final m = j['m'];
+          onMessage(m is Map<String, dynamic> ? ChatMessage.fromJson(m) : null);
         case 'typing':
         case 'stopped':
           final from = j['from'], name = j['name'];

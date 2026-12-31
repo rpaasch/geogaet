@@ -1169,6 +1169,14 @@ export default {
       return json({ error: "Ikke fundet" }, 404);
     }
 
+    // Forsiden live: ?u=<egen vennekode>. Hemmeligheden kommer i første besked.
+    if (url.pathname === "/ws/me") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+      const uid = String(url.searchParams.get("u") ?? "").toUpperCase();
+      if (!/^[A-Z0-9]{7}$/.test(uid)) return json({ error: "Ukendt bruger." }, 400);
+      return env.USER.get(env.USER.idFromName(uid)).fetch(request);
+    }
+
     // Chatten live: ?u=<egen vennekode>&with=<venner>. Hemmeligheden kommer i
     // forbindelsens første besked, ikke i adressen.
     if (url.pathname === "/ws/chat") {
@@ -2055,6 +2063,10 @@ export class Turn extends DurableObject<Env> {
     await this.ctx.storage.put("game", this.game!);
     await this.ctx.storage.setAlarm(Date.now() + TURN_TTL_MS);
     this.notify();
+    // Forsiden hos alle i spillet opdateres med det samme.
+    for (const p of this.game!.players) {
+      if (p.uid) this.ctx.waitUntil(this.env.USER.get(this.env.USER.idFromName(p.uid)).live({ type: "turn", code: this.game!.code }));
+    }
   }
 
   // ---- live: dem, der har spillet åbent, får besked med det samme
@@ -2551,6 +2563,55 @@ export class User extends DurableObject<Env> {
     return d && secret && d.secret === secret ? d : null;
   }
 
+  // ---- live: appens forside får besked med det samme, når noget ændrer sig.
+  // Hemmeligheden kommer i forbindelsens første besked ("hello").
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Forventede WebSocket", { status: 426 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ ok: false });
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (raw === "ping") {
+      ws.send('{"type":"pong"}');
+      return;
+    }
+    let msg: { type?: string; secret?: string };
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : "");
+    } catch {
+      return;
+    }
+    const a = ws.deserializeAttachment() as { ok: boolean } | null;
+    if (msg.type === "hello" && !a?.ok) {
+      if (!(await this.auth(String(msg.secret ?? "")))) {
+        ws.close(1008, "ukendt");
+        return;
+      }
+      ws.serializeAttachment({ ok: true });
+      ws.send(JSON.stringify({ type: "ready" }));
+    }
+  }
+
+  async webSocketClose() {}
+
+  async webSocketError() {}
+
+  /// Send [event] til appens åbne forbindelser (forsiden, samtalelisten).
+  async live(event: Record<string, unknown>) {
+    const text = JSON.stringify(event);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as { ok: boolean } | null;
+      if (!a?.ok) continue;
+      try {
+        ws.send(text);
+      } catch {}
+    }
+  }
+
   async init(id: string, name: string) {
     if (await this.load()) return null;
     this.data = { id, secret: newToken(), name, friends: [], games: [] };
@@ -2601,7 +2662,10 @@ export class User extends DurableObject<Env> {
     for (const [k, at] of Object.entries(a)) if (now - at > TURN_TTL_MS) delete a[k];
     if (on) a[key] = now;
     else delete a[key];
-    if (JSON.stringify(a) !== before) await this.save();
+    if (JSON.stringify(a) !== before) {
+      await this.save();
+      this.live({ type: "badge", count: Object.keys(a).length });
+    }
     return Object.keys(a).length;
   }
 
@@ -2623,6 +2687,7 @@ export class User extends DurableObject<Env> {
     if (!d) return;
     const chats = (d.chats ??= {});
     chats[key] = { members, last };
+    this.live({ type: "chat", key, from: last.from });
     const keys = Object.keys(chats);
     if (keys.length > 100) {
       keys.sort((a, b) => chats[a].last.at - chats[b].last.at);
@@ -2811,6 +2876,7 @@ export class User extends DurableObject<Env> {
     if (!d) return;
     d.games = d.games.filter((g) => g.code !== code);
     await this.save();
+    this.live({ type: "turn", code });
   }
 
   async addGame(ref: { code: string; playerId: string; token: string }) {
@@ -2818,6 +2884,7 @@ export class User extends DurableObject<Env> {
     if (!d) return;
     d.games = [ref, ...d.games.filter((g) => g.code !== ref.code)].slice(0, 50);
     await this.save();
+    this.live({ type: "turn", code: ref.code });
   }
 }
 
@@ -3144,9 +3211,11 @@ export class Chat extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as ChatSocket | null;
       if (!a?.ok || a.uid === except) continue;
-      if (msg.type !== "message" && a.blocked?.includes(String(msg.from))) continue;
+      const blocked = a.blocked?.includes(String(msg.from));
+      if (msg.type !== "message" && blocked) continue;
       try {
-        ws.send(text);
+        // Blokerede får kun at vide, at der er noget nyt – ikke selve beskeden.
+        ws.send(blocked ? JSON.stringify({ type: "message", from: msg.from }) : text);
       } catch {}
     }
   }
@@ -3340,7 +3409,7 @@ export class Chat extends DurableObject<Env> {
     d.pushed = [...d.pushed, ...targets];
     await this.save();
     // De åbne chatter henter den nye besked med det samme.
-    this.broadcast({ type: "message", from });
+    this.broadcast({ type: "message", from, m: d.messages[d.messages.length - 1] });
     const short = image ? "📷 Billede" : text.length > 100 ? text.slice(0, 99) + "…" : text;
     const key = chatKey(d.members);
     for (const uid of targets) {
