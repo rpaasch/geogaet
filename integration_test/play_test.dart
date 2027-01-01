@@ -39,7 +39,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('spil en runde alene', (tester) async {
-    SharedPreferences.setMockInitialValues({'name': 'Robot'});
+    // Brugeren markeres som test, så serveren sletter den igen efter 6 timer.
+    SharedPreferences.setMockInitialValues({'name': 'Robot', 'ci_test': true});
     forceLanguage(danish: true);
     app.main();
     await step(tester, '01-forside', seconds: 6);

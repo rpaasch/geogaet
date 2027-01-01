@@ -979,10 +979,10 @@ export default {
 
     // ---- brugere og venner
     if (url.pathname === "/api/users" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { name?: string };
+      const body = (await request.json().catch(() => ({}))) as { name?: string; test?: boolean };
       for (let i = 0; i < 5; i++) {
         const id = newCode(7);
-        const res = await env.USER.get(env.USER.idFromName(id)).init(id, cleanName(body.name ?? null));
+        const res = await env.USER.get(env.USER.idFromName(id)).init(id, cleanName(body.name ?? null), body.test === true);
         if (res) return json(res);
       }
       return json({ error: "Kunne ikke oprette bruger." }, 500);
@@ -2535,6 +2535,8 @@ interface UserData {
   attention?: Record<string, number>;
   /// Samtalerne, man er med i: deltagerne og den seneste besked.
   chats?: Record<string, { members: string[]; last: ChatSummary }>;
+  /// Oprettet af en automatisk test – slettes af sig selv efter 6 timer.
+  test?: boolean;
 }
 
 interface Stats {
@@ -2612,11 +2614,53 @@ export class User extends DurableObject<Env> {
     }
   }
 
-  async init(id: string, name: string) {
+  async init(id: string, name: string, test = false) {
     if (await this.load()) return null;
-    this.data = { id, secret: newToken(), name, friends: [], games: [] };
+    this.data = { id, secret: newToken(), name, friends: [], games: [], ...(test ? { test: true } : {}) };
     await this.save();
+    // Automatiske tests (fx emulatoren på GitHub) rydder op efter sig selv.
+    if (test) await this.ctx.storage.setAlarm(Date.now() + 6 * 3600_000);
     return { id, secret: this.data.secret };
+  }
+
+  async alarm() {
+    const d = await this.load();
+    if (d?.test) await this.wipe();
+  }
+
+  /// Til oprydning (kun via bindings på kontoen – ikke fra internettet):
+  /// det, der skal til for at se, om profilen er en test.
+  async adminInfo() {
+    const d = await this.load();
+    if (!d) return null;
+    return {
+      id: d.id,
+      name: d.name,
+      games: d.stats?.games ?? 0,
+      lastPlayed: d.lastPlayed ?? null,
+      email: !!d.email,
+      friends: d.friends.length,
+      invites: d.games.length,
+      chats: Object.keys(d.chats ?? {}).length,
+      test: !!d.test,
+    };
+  }
+
+  /// Slet profilen helt. Vennerne mister den fra deres liste. Profiler med
+  /// e-mail slettes ikke (e-mailen peger på dem).
+  async wipe(): Promise<boolean> {
+    const d = await this.load();
+    if (!d) return true;
+    if (d.email) return false;
+    for (const f of d.friends) {
+      try {
+        await this.env.USER.get(this.env.USER.idFromName(f)).unlinkFriend(d.id);
+      } catch {}
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.data = null;
+    return true;
   }
 
   async setPushToken(secret: string, t: { token: string; platform: string; lang: string }) {

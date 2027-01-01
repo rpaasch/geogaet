@@ -177,8 +177,13 @@ class FriendsApi {
     final id = prefs.getString('user_id');
     final secret = prefs.getString('user_secret');
     if (id != null && secret != null) return (id, secret);
+    // Automatiske tests markerer deres bruger, så serveren sletter den igen.
+    final test = prefs.getBool('ci_test') ?? false;
     final r = await http
-        .post(_u('/api/users'), body: jsonEncode({'name': name}))
+        .post(
+          _u('/api/users'),
+          body: jsonEncode({'name': name, if (test) 'test': true}),
+        )
         .timeout(const Duration(seconds: 20));
     final j = _decode(r);
     await prefs.setString('user_id', j['id'] as String);
